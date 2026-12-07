@@ -60,12 +60,18 @@ def p_decision(dz, statut, compte, note_ia):
         mot, cl, sous = MOT[sens], ("up" if sens > 0 else "down"), "en préparation"
     else:
         mot, cl, sous = "RIEN", "flat", "pas de trade"
-    demo = (f'<span class="ws-tag warn" title="Stratégie « {esc(statut["nom"])} » {esc(statut["statut"])} au backtest">DÉMO</span>'
-            if statut and statut.get("statut") != "validée" else "")
-    ico = {"ok": "✓", "ko": "✕", "wait": "·"}
-    filtres = "".join(f'<li class="f-{s}"><i>{ico[s]}</i><b>{esc(n)}</b><span title="{esc(x)}">{esc(x)}</span></li>' for n, x, s in dz["filtres"])
+    fiab = ""
+    if statut and statut.get("statut") != "validée":      # mention discrète et honnête : la stratégie n'a pas passé le backtest
+        p_ = statut.get("periodes") or {}
+        chiffres = " · ".join(f"{k} : {v.get('r_moyen'):+.2f} R par trade".replace(".", ",") for k, v in p_.items() if v.get("r_moyen") is not None)
+        fiab = (f'<a class="dc-fiab" href="#analyse" data-aller="labo" title="Stratégie « {esc(statut["nom"])} » {esc(statut["statut"])} au backtest'
+                f'{(" (" + esc(chiffres) + ")") if chiffres else ""}. Voir le labo.">Signal indicatif · plan non validé au backtest ›</a>')
+    ico = {"ok": "✓", "ko": "✕", "wait": "…"}
     nb_ok = sum(1 for f in dz["filtres"] if f[2] == "ok")
-    h = (f'<div class="dc-v {cl}"><b>{mot}</b><div><span>{esc(sous)}</span>{demo}<em>{nb_ok}/5 filtres</em></div></div>'
+    jauge = "".join(f'<i class="j-{s_}" title="{esc(n)}"></i>' for n, _x, s_ in dz["filtres"])
+    filtres = "".join(f'<li class="f-{s_}"><i>{ico[s_]}</i><div><b>{esc(n)}</b><span>{esc(x)}</span></div></li>' for n, x, s_ in dz["filtres"])
+    h = (f'<div class="dc-v {cl}"><b>{mot}</b><div class="dc-st"><span class="dc-etat">{esc(sous)}</span>'
+         f'<div class="dc-jg" aria-label="{nb_ok} filtres sur 5 validés">{jauge}</div><em>{nb_ok}/5 filtres validés</em></div></div>'
          f'<ul class="dc-f">{filtres}</ul>')
     if o:
         h += (f'<div class="dc-o"><div><span>Entrée</span><b>{fr(o["entree"])}</b></div><div><span>Stop</span><b class="down">{fr(o["stop"])}</b></div>'
@@ -83,6 +89,7 @@ def p_decision(dz, statut, compte, note_ia):
           f'<div class="dc-j"><div><span id="jr-auj-k">Aujourd\'hui (plan)</span><b id="jr-auj-n" data-plan="{dz["nb_jour"]} / {P.MAX_TRADES_JOUR}">{dz["nb_jour"]} / {P.MAX_TRADES_JOUR}</b></div>'
           f'<div><span>Résultat</span><b id="jr-auj-r" data-plan="{fr(dz["r_jour"], 1, True)} R">{fr(dz["r_jour"], 1, True)} R</b></div>'
           f'<div><span>Risque</span><b>{fr(compte.get("risque_pct", 1), 1)} %</b></div><div><span>Arrêt</span><b>{fr(P.PERTE_MAX_JOUR_R, 0)} R</b></div></div>')
+    h += fiab
     return panneau("dec", "Décision du plan", h, f'bougie {dz["maj"]:%H:%M}', "Les 5 filtres de ton plan, dans l'ordre. Le verdict ne passe "
                    "en ACHAT ou VENTE que lorsque les cinq sont verts. Détail complet dans l'écran Technique.")
 
@@ -235,13 +242,23 @@ CSS = """
 .dc-v{display:flex;align-items:center;gap:12px;margin-bottom:8px}
 .dc-v>b{font:700 44px/1 var(--titre);letter-spacing:.02em} .dc-v.up>b{color:var(--up);text-shadow:0 0 18px rgba(47,210,125,.35)}
 .dc-v.down>b{color:var(--down);text-shadow:0 0 18px rgba(255,90,95,.35)} .dc-v.flat>b{color:var(--steel)}
-.dc-v div{display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--mute)} .dc-v em{font:600 11px var(--mono);font-style:normal;color:var(--brass)}
+.dc-st{display:flex;flex-direction:column;gap:5px;flex:1;min-width:0}
+.dc-etat{align-self:flex-start;font:700 10.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;padding:2px 8px;border:1px solid var(--line);color:var(--steel);background:#101217}
+.dc-v.up .dc-etat{color:var(--up);border-color:rgba(47,210,125,.45);background:rgba(47,210,125,.08)}
+.dc-v.down .dc-etat{color:var(--down);border-color:rgba(255,90,95,.45);background:rgba(255,90,95,.08)}
+.dc-jg{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;max-width:190px}
+.dc-jg i{height:6px;background:#22262e} .dc-jg .j-ok{background:var(--up)} .dc-jg .j-ko{background:var(--down)} .dc-jg .j-wait{background:#3a3f4a}
+.dc-st em{font:600 11px var(--mono);font-style:normal;color:var(--mute)}
 .ws-tag{align-self:flex-start;font:700 9.5px var(--mono);letter-spacing:.08em;border:1px solid currentColor;padding:1px 5px} .ws-tag.warn{color:var(--amber)}
 .dc-f{list-style:none;margin:0 0 8px;padding:0;display:flex;flex-direction:column;gap:3px}
-.dc-f li{display:grid;grid-template-columns:16px 82px minmax(0,1fr);align-items:center;gap:6px;font-size:12px;padding:3px 0;border-bottom:1px solid var(--band2)}
-.dc-f i{font-style:normal;font:700 10px var(--mono);text-align:center} .dc-f b{font-weight:600}
-.dc-f span{color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.dc-f .f-ok i{color:var(--up)} .dc-f .f-ko i,.dc-f .f-ko b{color:var(--down)} .dc-f .f-wait i,.dc-f .f-wait b{color:var(--mute)}
+.dc-f li{display:grid;grid-template-columns:20px minmax(0,1fr);align-items:start;gap:8px;font-size:12px;padding:4px 0;border-bottom:1px solid var(--band2)}
+.dc-f i{font-style:normal;font:700 10px var(--mono);display:flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;border:1px solid currentColor;margin-top:1px}
+.dc-f div{display:grid;grid-template-columns:86px minmax(0,1fr);gap:6px;min-width:0;align-items:baseline} .dc-f b{font-weight:600;font-size:12.5px}
+.dc-f span{color:var(--mute);font-size:11.5px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.dc-f .f-ok i{color:var(--up);background:rgba(47,210,125,.1)} .dc-f .f-ko i{background:rgba(255,90,95,.1)}
+.dc-fiab{display:block;margin-top:8px;font:500 10.5px var(--mono);color:var(--mute);text-decoration:none;letter-spacing:.02em}
+.dc-fiab:hover{color:var(--brass)}
+.dc-f .f-ok i .dc-f .f-ko i,.dc-f .f-ko b{color:var(--down)} .dc-f .f-wait i,.dc-f .f-wait b{color:var(--mute)}
 .dc-deb,.dc-ia{border-left:2px solid var(--brass);padding:4px 8px;margin-bottom:8px;background:rgba(126,166,214,.04)}
 .dc-ia{border-left-color:#7c8cff;background:rgba(124,140,255,.05)}
 .dc-deb span,.dc-ia span{font:700 9.5px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--brass)} .dc-ia span{color:#9aa6ff}
@@ -301,7 +318,7 @@ CSS = """
 .ws-src{margin-left:auto;white-space:nowrap}
 /* écrans plus petits : la grille repasse en colonnes qui défilent avec la page */
 @media (max-width:1440px){.ws{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.3fr) minmax(0,.95fr)}
-  .dc-v>b{font-size:36px}.dc-f li{grid-template-columns:16px 74px minmax(0,1fr)}}
+  .dc-v>b{font-size:36px}}
 @media (max-width:1100px),(max-height:620px){.ws{height:auto;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto}
   .ws>div{grid-template-rows:auto} .ws-p{height:auto;max-height:640px} .ws-gr{height:460px!important;max-height:none!important}
   .ws-c1{grid-column:1/-1} .ws-sq>.sl-p{max-height:420px}}
