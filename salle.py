@@ -255,16 +255,20 @@ def squawk(data, intra, ajust, now):
     """Fil chronologique : titres, chiffres publiés et mouvements brusques de l'or, du plus récent au plus ancien."""
     ev = []
     vus = set()
-    titres = list(data.get("news_7j") or []) + [it for l in (data.get("news") or {}).values() for it in l]
+    cat_theme = {"Or": "or", "Fed et taux": "macro", "Pétrole et géopolitique": "monde", "Flux et banques centrales": "or"}
+    titres = [dict(it, cat="or") for it in (data.get("news_7j") or [])]
+    titres += [dict(it, cat=cat_theme.get(th, "macro")) for th, l in (data.get("news") or {}).items() for it in l]
+    titres += list(data.get("fil") or [])
     for it in titres:
         d = it.get("date")
-        if d is None or (now - d).days > 3:
+        if d is None or (now - d).days > 2 or d > now + pd.Timedelta(minutes=10):
             continue
         cle = re.sub(r"\W+", " ", it["titre"].lower())[:50]
-        if cle in vus:
+        if cle in vus or len(it["titre"]) < 12:
             continue
         vus.add(cle)
-        ev.append({"t": d, "type": "actu", "txt": it["titre"], "src": it.get("source") or "", "lien": it.get("lien") or ""})
+        ev.append({"t": d, "type": "actu", "cat": it.get("cat") or "macro", "lang": it.get("lang") or "fr", "txt": it["titre"],
+                   "src": it.get("source") or "", "lien": it.get("lien") or ""})
     for e in data.get("cal") or []:
         d = e.get("date")
         if d is None or d > now or (now - d).days > 3 or e.get("impact") not in ("High", "Medium"):
@@ -283,14 +287,18 @@ def squawk(data, intra, ajust, now):
                 ev.append({"t": t.to_pydatetime(), "type": "mouvement", "txt": f"Or {fr(v, 1, True)} $ en 15 min · maintenant {fr(float(row['close']) + ajust, 2)}",
                            "sens": 1 if v > 0 else -1})
     ev.sort(key=lambda x: x["t"], reverse=True)
-    return ev[:160]
+    return ev[:300]
 
 
 def bloc_squawk(E, now):
-    n = {k: sum(1 for e in E if e["type"] == k) for k in ("actu", "chiffre", "mouvement")}
+    cle_f = lambda e: e.get("cat") if e["type"] == "actu" else e["type"]
+    n = {}
+    for e in E:
+        n[cle_f(e)] = n.get(cle_f(e), 0) + 1
     filtres = (f'<div class="sq-f" role="group" aria-label="Filtrer le fil"><button type="button" data-sq="tout" class="on">TOUT {len(E)}</button>'
-               f'<button type="button" data-sq="actu">ACTUS {n["actu"]}</button><button type="button" data-sq="chiffre">CHIFFRES {n["chiffre"]}</button>'
-               f'<button type="button" data-sq="mouvement">PRIX {n["mouvement"]}</button></div>')
+               + "".join(f'<button type="button" data-sq="{k}">{lib} {n.get(k, 0)}</button>'
+                         for k, lib in (("or", "OR"), ("macro", "MACRO"), ("marches", "MARCHÉS"), ("monde", "MONDE"), ("chiffre", "CHIFFRES"), ("mouvement", "PRIX"))
+                         if n.get(k)) + '</div>')
     lig = ""
     for e in E:
         m = int((now - e["t"]).total_seconds() // 60)
@@ -298,11 +306,13 @@ def bloc_squawk(E, now):
         cl = e["type"] + (" fort" if e.get("fort") else "") + (" up" if e.get("sens") == 1 else " down" if e.get("sens") == -1 else "")
         ic = {"actu": "●", "chiffre": "◆", "mouvement": "▲" if e.get("sens") == 1 else "▼"}[e["type"]]
         txt = (f'<a href="{esc(e["lien"])}" target="_blank" rel="noopener">{esc(e["txt"])}</a>' if e.get("lien") and e["lien"] != "#" else esc(e["txt"]))
-        lig += (f'<li class="sq-{cl}" data-sq="{e["type"]}"><time>{e["t"]:%H:%M}</time><small>{age}</small><i>{ic}</i>'
-                f'<span>{txt}{(" <em>" + esc(e["src"]) + "</em>") if e.get("src") else ""}</span></li>')
-    corps = f'{filtres}<ul class="sq-l">{lig or "<li class=sl-vide>Rien sur les trois derniers jours.</li>"}</ul>'
+        en = ' <b class="sq-en">EN</b>' if e.get("lang") == "en" else ""
+        lig += (f'<li class="sq-{cl}" data-sq="{cle_f(e)}"><time>{e["t"]:%H:%M}</time><small>{age}</small><i>{ic}</i>'
+                f'<span>{txt}{(" <em>" + esc(e["src"]) + "</em>") if e.get("src") else ""}{en}</span></li>')
+    corps = f'{filtres}<ul class="sq-l">{lig or "<li class=sl-vide>Rien sur les deux derniers jours.</li>"}</ul>'
     return panneau("Squawk", corps, "Le fil qui dit pourquoi le prix bouge : titres de presse, chiffres économiques publiés et mouvements brusques "
-                   "de l'or (bougie de 15 min plus de 3,5 fois l'habitude), sur trois jours.", '<b class="sl-live">LIVE</b>', "sl-squawk")
+                   "de l'or (bougie de 15 min plus de 3,5 fois l'habitude), sur deux jours. Une vingtaine de sources : Les Échos, Le Monde, "
+                   "Le Figaro, BFM, Investing, Zonebourse, BCE, CNBC, MarketWatch, FXStreet, Kitco, Google Actualités… (EN : article en anglais).", '<b class="sl-live">LIVE</b>', "sl-squawk")
 
 
 # ---------------------------------------------------------------------------
@@ -614,7 +624,7 @@ CSS = """
 .sq-l time{grid-row:1;grid-column:1;font:600 11.5px var(--mono);color:var(--ink)} .sq-l small{grid-row:2;grid-column:1;font:500 9.5px var(--mono);color:var(--mute)}
 .sq-l i{grid-row:1/3;grid-column:2;font-style:normal;color:var(--brass);font-size:10px;padding-top:2px}
 .sq-l span{grid-row:1/3;grid-column:3} .sq-l span a{color:var(--ink);text-decoration:none} .sq-l span a:hover{text-decoration:underline}
-.sq-l em{font-style:normal;color:var(--mute);font-size:11px}
+.sq-l em{font-style:normal;color:var(--mute);font-size:11px} .sq-en{font:700 9px var(--mono);color:var(--brass);border:1px solid rgba(126,166,214,.4);padding:0 3px;margin-left:4px;vertical-align:1px}
 .sq-l .sq-chiffre i{color:#7c8cff} .sq-l .sq-chiffre.fort span{color:#fff;font-weight:600}
 .sq-l .sq-mouvement.up i,.sq-l .sq-mouvement.up span{color:var(--up)} .sq-l .sq-mouvement.down i,.sq-l .sq-mouvement.down span{color:var(--down)}
 /* taux */

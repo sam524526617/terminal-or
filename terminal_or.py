@@ -233,6 +233,47 @@ THEMES_NEWS = [
     ("Pétrole et géopolitique", "\"prix du pétrole\" OR Iran OR Ormuz"),
     ("Flux et banques centrales", "\"banques centrales\" or OR \"ETF or\" OR \"réserves d'or\""),
 ]
+# Fil d'actualité élargi (squawk) : flux RSS de sites financiers, classés par rubrique (or, macro, marchés, monde).
+# (nom, adresse, rubrique, langue). Un flux qui ne répond pas est simplement ignoré.
+FLUX_ACTU = [
+    ("Les Échos", "https://services.lesechos.fr/rss/les-echos-finance-marches.xml", "marches", "fr"),
+    ("Les Échos", "https://services.lesechos.fr/rss/les-echos-economie.xml", "macro", "fr"),
+    ("Le Monde", "https://www.lemonde.fr/economie/rss_full.xml", "macro", "fr"),
+    ("Le Figaro", "https://www.lefigaro.fr/rss/figaro_economie.xml", "macro", "fr"),
+    ("BFM Business", "https://www.bfmtv.com/rss/economie/", "macro", "fr"),
+    ("Investing.com", "https://fr.investing.com/rss/news.rss", "marches", "fr"),
+    ("Investing.com", "https://fr.investing.com/rss/news_11.rss", "or", "fr"),
+    ("Zonebourse", "https://www.zonebourse.com/rss/", "marches", "fr"),
+    ("France 24", "https://www.france24.com/fr/eco-tech/rss", "monde", "fr"),
+    ("BCE", "https://www.ecb.europa.eu/rss/press.html", "macro", "fr"),
+    ("CNBC", "https://www.cnbc.com/id/20910258/device/rss/rss.html", "marches", "en"),
+    ("CNBC", "https://www.cnbc.com/id/10000664/device/rss/rss.html", "macro", "en"),
+    ("MarketWatch", "https://feeds.content.dowjones.io/public/rss/mw_topstories", "marches", "en"),
+    ("FXStreet", "https://www.fxstreet.com/rss/news", "marches", "en"),
+    ("Yahoo Finance", "https://finance.yahoo.com/news/rssindex", "marches", "en"),
+    ("Kitco", "https://www.kitco.com/news/rss/news.xml", "or", "en"),
+]
+# Requêtes Google Actualités supplémentaires pour le fil (en plus des thèmes de la page Actualités)
+FIL_GOOGLE = [
+    ("macro", "BCE OR inflation OR croissance OR récession OR chômage OR PIB"),
+    ("marches", "\"Wall Street\" OR \"CAC 40\" OR Bourse OR obligations OR \"taux d'intérêt\""),
+    ("marches", "dollar OR euro OR devises OR yen OR yuan"),
+    ("monde", "géopolitique OR Chine OR Russie OR Ukraine OR \"Moyen-Orient\" OR OPEP"),
+    ("or", "\"métaux précieux\" OR argent OR platine OR \"banques centrales\" or"),
+]
+LIENS_UTILES = [
+    ("Actualité", [("Les Échos · Marchés", "https://www.lesechos.fr/finance-marches"), ("Investing.com", "https://fr.investing.com/news/"),
+                   ("Zonebourse", "https://www.zonebourse.com/"), ("BFM Business", "https://www.bfmtv.com/economie/"),
+                   ("Reuters · Marchés", "https://www.reuters.com/markets/"), ("Bloomberg · Marchés", "https://www.bloomberg.com/markets"),
+                   ("CNBC · Marchés", "https://www.cnbc.com/markets/"), ("Kitco · Or", "https://www.kitco.com/news/")]),
+    ("Calendriers et données", [("Calendrier ForexFactory", "https://www.forexfactory.com/calendar"),
+                                ("Calendrier Investing.com", "https://fr.investing.com/economic-calendar/"),
+                                ("CME FedWatch", "https://www.cmegroup.com/markets/interest-rates/cme-fedwatch-tool.html"),
+                                ("FRED (Fed de Saint-Louis)", "https://fred.stlouisfed.org/"), ("TradingEconomics", "https://fr.tradingeconomics.com/")]),
+    ("Sources officielles", [("Réserve fédérale", "https://www.federalreserve.gov/newsevents.htm"), ("BCE", "https://www.ecb.europa.eu/press/html/index.fr.html"),
+                             ("Insee", "https://www.insee.fr/fr/accueil"), ("BLS (emploi, inflation US)", "https://www.bls.gov/"),
+                             ("Trésor américain", "https://home.treasury.gov/news/press-releases"), ("World Gold Council", "https://www.gold.org/goldhub")]),
+]
 NEWS_FR = {"hl": "fr", "gl": "FR", "ceid": "FR:fr"}       # titres de presse en français (page or)
 NEWS_EN = {"hl": "en-US", "gl": "US", "ceid": "US:en"}
 
@@ -804,6 +845,31 @@ def charger_options():
     return d
 
 
+def charger_fil():
+    """Fil élargi : flux RSS de sites financiers + requêtes Google Actualités par rubrique, en parallèle."""
+    taches = [(nom, url, None, cat, lg) for nom, url, cat, lg in dict.fromkeys(FLUX_ACTU)]
+    taches += [("", "https://news.google.com/rss/search", {"q": q + " when:2d", **NEWS_FR}, cat, "fr") for cat, q in FIL_GOOGLE]
+    out, ok, ko = [], [], []
+
+    def un(t):
+        nom, url, params, cat, lg = t
+        its = lire_rss(url, params, ttl_min=10, n=30, agents=(UA_NAVIGATEUR, UA_SCRIPT))
+        for it in its:
+            it.update({"cat": cat, "lang": lg, "source": it.get("source") or nom})
+        return t, its
+    with cf.ThreadPoolExecutor(max_workers=8) as ex:
+        for fut in cf.as_completed([ex.submit(un, t) for t in taches]):
+            try:
+                t, its = fut.result()
+                out += its
+                (ok if its else ko).append(t[0] or "Google Actualités")
+            except Exception:
+                pass
+    noms_ok = sorted(set(ok))
+    noter("Fil d'actualité (sites financiers)", bool(out), f"{len(out)} titres · " + ", ".join(noms_ok)[:300])
+    return out
+
+
 def charger_news_7j():
     """Titres sur l'or des 7 derniers jours, pour expliquer les séances passées."""
     out = []
@@ -1263,6 +1329,7 @@ def collecter():
         "cal": (charger_calendrier, "ForexFactory (calendrier)"),
         "news": (charger_news, "Google News"),
         "news_7j": (charger_news_7j, "Google News (7 jours)"),
+        "fil": (charger_fil, "Fil d'actualité (sites financiers)"),
         "saison": (charger_saison, "Yahoo historique mensuel"),
         "fed_off": (charger_fed_officiel, "Réserve fédérale (RSS)"),
         "intraday": (charger_intraday, "Yahoo intraday"),
@@ -6869,7 +6936,7 @@ def contenus_onglets(data, a, ia):
                         + bloc_graphiques(y, f, data["cot"], a) + f'<section>{bloc_correlations(a)}</section>'
                         + bloc_devises(a) + '</details>'),
         "annonces": eco_html(data, a),
-        "actus": onglets.bloc_actus(data.get("news"), data.get("fed_off"), a.get("barometre"), MOTS_BAROMETRE, maintenant()),
+        "actus": onglets.bloc_actus(news_et_fil(data), data.get("fed_off"), a.get("barometre"), MOTS_BAROMETRE, maintenant()) + bloc_liens_utiles(),
         "suivi": onglets.bloc_suivi((a["decision"] or {}).get("histo") if dz_ok else None, COMPTE, onglets.bloc_methode()),
         "labo": labo.bloc_labo(labo.charger()),
         "options": options.bloc(a.get("options")),
@@ -6899,6 +6966,24 @@ GROUPES = [
     ("Outils", [("suivi", "JRN", "Journal et plan"), ("entrainement", "TRAIN", "Apprendre et s'entraîner"), ("labo", "LAB", "Stratégies testées")]),
 ]
 ECRANS = [(cle, code, titre, [(cle, code, titre)]) for _g, rr in GROUPES for cle, code, titre in rr]   # compatibilité
+
+
+NOMS_CAT = {"or": "Or", "macro": "Macro", "marches": "Marchés", "monde": "Monde"}
+
+
+def news_et_fil(data):
+    """Thèmes de la page Actualités + fil élargi regroupé par rubrique."""
+    d = {k: list(v) for k, v in (data.get("news") or {}).items()}
+    for it in data.get("fil") or []:
+        d.setdefault(NOMS_CAT.get(it.get("cat"), "Autres"), []).append(it)
+    return d
+
+
+def bloc_liens_utiles():
+    cols = "".join(f'<div><h3>{esc(g)}</h3><ul class="on-liens">' + "".join(
+        f'<li><a href="{esc(u)}" target="_blank" rel="noopener">{esc(n)} ↗</a></li>' for n, u in liens) + '</ul></div>' for g, liens in LIENS_UTILES)
+    return (f'<section><h2>Sites de référence</h2><p class="pourquoi">Les sources à garder sous la main : presse financière, calendriers, '
+            f'données et institutions officielles. Les liens s\'ouvrent dans un nouvel onglet.</p><div class="on-3col">{cols}</div></section>')
 
 
 def bloc_ecrans(data, a, ia, accueil):
@@ -6994,7 +7079,7 @@ def rendre_html(data, a, brief, ia=None, watch_min=None, site=False):
             + (theme.POLICES if pro else
                f'<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&'
                f'family=Barlow+Semi+Condensed:wght@400;500;600;700&display=swap" rel="stylesheet">') +
-            f'<style>{CSS}{decision.CSS if decision is not None else ""}{fondamental.CSS if fondamental is not None else ""}{onglets.CSS if onglets is not None else ""}{CSS_FIL}{entrainement.CSS}{macro.CSS}{options.CSS}{labo.CSS if labo is not None else ""}'
+            f'<style>{CSS}{decision.CSS if decision is not None else ""}{fondamental.CSS if fondamental is not None else ""}{onglets.CSS if onglets is not None else ""}{CSS_FIL}{entrainement.CSS}{macro.CSS}.on-3col{{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}}.on-3col h3{{font:700 12px var(--titre);letter-spacing:.14em;text-transform:uppercase;color:var(--brass);margin:0 0 6px}}.on-liens{{list-style:none;margin:0;padding:0}}.on-liens li{{padding:6px 0;border-bottom:1px solid var(--band2);font-size:13.5px}}.on-liens a{{color:var(--ink);text-decoration:none}}.on-liens a:hover{{color:var(--brass)}}@media (max-width:900px){{.on-3col{{grid-template-columns:minmax(0,1fr)}}}}{options.CSS}{labo.CSS if labo is not None else ""}'
             f'.fd-plus summary{{cursor:pointer;font:600 15px var(--cond);padding:10px 0;color:var(--brass)}}'
             f'{theme.CSS if pro else ""}{poste.CSS if (pro and poste is not None) else ""}{marches.CSS if (pro and marches is not None) else ""}{donnees.CSS if (pro and donnees is not None) else ""}{eco.CSS if (pro and eco is not None) else ""}{direct.CSS if (pro and direct) else ""}{stats.CSS if (pro and stats) else ""}{journal.CSS if (pro and journal) else ""}{analyste.CSS if (pro and analyste) else ""}{pourquoi.CSS if (pro and pourquoi) else ""}{salle.CSS if (pro and salle) else ""}{ecran.CSS if (pro and ecran) else ""}.jr-sep{{margin-top:8px}}</style></head><body>{corps}'
             f'<script>{JS.replace("__CFG__", cfg)}</script>'
