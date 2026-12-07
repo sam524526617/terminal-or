@@ -179,8 +179,8 @@ table th{font-family:var(--text)}
 @media (max-width:1100px){.cockpit{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 @media (max-width:1700px){.cmd-aide{display:none}}
 @media (max-width:1600px){.cmd label{display:none}}
-@media (max-width:1380px){.onglets .fc{display:none}.cmd label{display:none}}
-@media (max-width:1100px){.cmd input{width:130px}}
+@media (max-width:1380px){.cmd label{display:none}}
+
 @media (max-width:760px){
   .cmd{display:none}
   .barre .ligne{gap:10px 14px;padding:8px 12px;flex-wrap:wrap}
@@ -193,6 +193,43 @@ table th{font-family:var(--text)}
   .cockpit{grid-template-columns:minmax(0,1fr)}
   .dz-verdict>b{font-size:46px}
   #p-graph .pb{min-height:380px}
+}
+
+/* ===== Terminal à rubriques : barre latérale, une rubrique à la fois ===== */
+.mise{display:grid;grid-template-columns:236px minmax(0,1fr);align-items:start}
+.mise>.onglets{position:sticky;top:var(--haut-barre,57px);height:calc(100vh - var(--haut-barre,57px) - var(--haut-fil,0px));overflow-y:auto;display:flex;flex-direction:column;
+  gap:1px;padding:12px 10px 24px;border:0;border-right:1px solid var(--line);background:rgba(6,8,12,.97);scrollbar-width:thin}
+.mise>.onglets button{display:flex;align-items:center;width:100%;text-align:left;padding:8px 10px;border:0;border-left:2px solid transparent;border-radius:0;
+  font-size:13px!important;letter-spacing:.05em;color:var(--mute);background:none;white-space:nowrap;overflow:hidden}
+.mise>.onglets button:hover{color:var(--ink);background:rgba(126,166,214,.06)}
+.mise>.onglets button.actif,.mise>.onglets button[aria-selected=true]{color:var(--ink);border-left-color:var(--brass);border-bottom:0;background:rgba(126,166,214,.1)}
+.mise>.onglets .fc{flex:none;min-width:46px;text-align:center;margin-right:10px}
+.nv-t{overflow:hidden;text-overflow:ellipsis}
+.nv-g{font:700 10.5px var(--mono);letter-spacing:.16em;text-transform:uppercase;color:#5d6270;padding:16px 10px 6px;border-top:1px solid var(--band2);margin-top:8px}
+.mise>.onglets .cmd{margin:0 0 6px;padding:0 0 10px;flex-direction:column;align-items:stretch;gap:5px;border-bottom:1px solid var(--band2)}
+.mise>.onglets .cmd input{width:100%}
+.mise>.onglets .cmd-aide{font-size:11px}
+.mise>.contenu{max-width:none;margin:0;padding:0 22px 48px;min-width:0}
+.mise .tabpanel>.ec-sec{max-width:1500px}
+/* Vue d'ensemble : la barre se réduit aux codes pour laisser la place au poste de travail */
+.mise:has(#tab-accueil:not([hidden])){grid-template-columns:74px minmax(0,1fr)}
+.mise:has(#tab-accueil:not([hidden]))>.onglets{padding:10px 6px}
+.mise:has(#tab-accueil:not([hidden]))>.onglets .nv-t,.mise:has(#tab-accueil:not([hidden]))>.onglets .cmd label,
+.mise:has(#tab-accueil:not([hidden]))>.onglets .cmd-aide{display:none}
+.mise:has(#tab-accueil:not([hidden]))>.onglets .nv-g{font-size:0;padding:8px 0 4px;margin-top:6px}
+.mise:has(#tab-accueil:not([hidden]))>.onglets button{padding:6px 4px;justify-content:center}
+.mise:has(#tab-accueil:not([hidden]))>.onglets .fc{margin:0;min-width:0;width:100%}
+.mise:has(#tab-accueil:not([hidden]))>.onglets .cmd input{padding:6px 4px;font-size:11px}
+.mise .ws{--hws:calc(100vh - var(--haut-barre,57px) - 60px - var(--haut-fil,0px))}
+@media (max-width:900px){
+  .mise,.mise:has(#tab-accueil:not([hidden])){grid-template-columns:minmax(0,1fr)}
+  .mise>.onglets,.mise:has(#tab-accueil:not([hidden]))>.onglets{flex-direction:row;height:auto;overflow-x:auto;overflow-y:hidden;padding:0 8px;border-right:0;border-bottom:1px solid var(--line);z-index:25}
+  .mise>.onglets .nv-g,.mise>.onglets .cmd{display:none}
+  .mise>.onglets button,.mise:has(#tab-accueil:not([hidden]))>.onglets button{width:auto;flex:none;padding:12px 10px;border-left:0;border-bottom:2px solid transparent}
+  .mise>.onglets button[aria-selected=true]{border-bottom-color:var(--brass)}
+  .mise:has(#tab-accueil:not([hidden]))>.onglets .nv-t{display:inline}
+  .mise>.onglets .fc{min-width:0;margin-right:7px}
+  .mise>.contenu{padding:0 10px 40px}
 }
 """
 
@@ -209,7 +246,7 @@ try {
 } catch(e){}
 /* Barre de commande : un code de fonction puis Entrée ; « / » pour y aller depuis n'importe où */
 var CODES = {GO:'accueil', ACCUEIL:'accueil', MKT:'marches', MARCHES:'marches', DATA:'data', DONNEES:'data', TECH:'technique', FA:'fondamental', FONDA:'fondamental',
-  ECO:'annonces', CAL:'annonces', NEWS:'actus', N:'actus', STAT:'stat', STATS:'stat', WHY:'pourquoi', POURQUOI:'pourquoi', RISK:'salle', CHART:'direct', HEAT:'analyse', LAB:'labo', RES:'resume', RESUME:'resume', OPT:'options', OPTIONS:'options', TRAIN:'entrainement', ENTR:'entrainement', SIM:'entrainement', JRN:'suivi', JOURNAL:'suivi'};
+  ECO:'annonces', CAL:'annonces', NEWS:'actus', N:'actus', STAT:'stat', STATS:'stat', WHY:'pourquoi', POURQUOI:'pourquoi', RISK:'salle', CHART:'direct', HEAT:'analyse', LAB:'labo', TAUX:'taux', RATES:'taux', INFL:'inflation', CPI:'inflation', EMPL:'croissance', GDP:'croissance', PIB:'croissance', FX:'dollar', USD:'dollar', RISQ:'risque', LIQ:'liquidite', RES:'resume', RESUME:'resume', OPT:'options', OPTIONS:'options', TRAIN:'entrainement', ENTR:'entrainement', SIM:'entrainement', JRN:'suivi', JOURNAL:'suivi'};
 var cmd = document.getElementById('cmd');
 function aller(code){
   var T = window.terminalOr; if (T && T.commande && T.commande(code)) return true;   /* AL 4100, CALC, AIDE */

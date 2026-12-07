@@ -70,6 +70,7 @@ import marches  # fonction MKT : tableau de tous les marchés et courbe des taux
 import poste  # poste de pilotage : tout l'essentiel sur le premier écran
 import theme  # thème professionnel v8 (police, grille, navigation en haut)
 import entrainement  # fonction TRAIN : entraînement à l'aveugle sur les vraies bougies, simulateur de risque
+import macro  # rubriques macroéconomiques : taux, inflation, croissance, dollar, risque, liquidité
 import options  # fonction OPT : carte des options (murs, prix aimant, mouvement attendu)
 import labo  # labo des stratégies : résultats de backtest et statut
 import onglets  # onglets Annonces, Actualités et Suivi (v7)
@@ -83,7 +84,7 @@ try:
 except ImportError:
     yf = None
 
-VERSION = "13.0"
+VERSION = "14.0"
 
 # ---------------------------------------------------------------------------
 # CONFIGURATION : tout ce que tu peux ajuster est ici
@@ -148,6 +149,15 @@ FRED = {
     "chomage": ("UNRATE", "Taux de chômage"),
     "nfp": ("PAYEMS", "Emplois non agricoles"),
     "claims": ("ICSA", "Inscriptions hebdo au chômage"),
+    # rubriques macro
+    "bce": ("ECBDFR", "Taux de dépôt de la BCE"),
+    "hicp_ez": ("CP0000EZ19M086NEST", "Inflation zone euro (IPCH)"),
+    "bund10": ("IRLTLT01DEM156N", "Taux 10 ans Allemagne"),
+    "oat10": ("IRLTLT01FRM156N", "Taux 10 ans France"),
+    "pib_us": ("A191RL1Q225SBEA", "PIB américain (rythme annualisé)"),
+    "indpro": ("INDPRO", "Production industrielle US"),
+    "ventes": ("RSAFS", "Ventes au détail US"),
+    "confiance": ("UMCSENT", "Confiance des ménages (Michigan)"),
 }
 
 # Réunions de la Fed : jour de la décision (20h, heure de Paris). Calendrier officiel 2026-2027.
@@ -6863,6 +6873,12 @@ def contenus_onglets(data, a, ia):
         "suivi": onglets.bloc_suivi((a["decision"] or {}).get("histo") if dz_ok else None, COMPTE, onglets.bloc_methode()),
         "labo": labo.bloc_labo(labo.charger()),
         "options": options.bloc(a.get("options")),
+        "taux": macro.p_taux(y, f, a.get("fedwatch"), salle.lignes_fed if salle is not None else None),
+        "inflation": macro.p_inflation(f),
+        "croissance": macro.p_croissance(f),
+        "dollar": macro.p_dollar(y, f, bloc_devises(a)),
+        "risque": macro.p_risque(y, f),
+        "liquidite": macro.p_liquidite(f),
         "resume": decision.resume_technique(a["decision"], a.get("seance"), a.get("options")) if dz_ok else "",
         "entrainement": entrainement.bloc(data.get("intraday"), AJUST),
         "marches": marches.bloc_marches(y, f),
@@ -6871,22 +6887,22 @@ def contenus_onglets(data, a, ia):
 
 
 # v10 : cinq écrans, dans l'ordre de la méthode. Chaque écran regroupe plusieurs rubriques (code de fonction, titre).
-ECRANS = [
-    ("accueil", "GO", "Vue d'ensemble", [("accueil", "GO", "Vue d'ensemble")]),
-    ("technique", "TECH", "Technique", [("resume", "RES", "Résumé technique"), ("direct", "CHART", "Graphiques"), ("technique", "TECH", "Structure et zones du plan"), ("analyse", "HEAT", "Liquidité, heatmap et saisonnalité"),
-                                        ("options", "OPT", "Carte des options"),
-                                        ("stat", "STAT", "Statistiques de séance")]),
-    ("fondamental", "FA", "Fondamental", [("pourquoi", "WHY", "Pourquoi l'or bouge"), ("fondamental", "FA", "Analyste et fondamental"),
-                                           ("salle", "RISK", "Risque, force des actifs, Fed"), ("marches", "MKT", "Marchés"),
-                                           ("data", "DATA", "Positionnement et données")]),
-    ("annonces", "ECO", "Agenda et actus", [("annonces", "ECO", "Agenda économique"), ("actus", "NEWS", "Actualités")]),
-    ("suivi", "JRN", "Journal", [("suivi", "JRN", "Journal et plan"), ("entrainement", "TRAIN", "Mode d'emploi, entraînement et simulateur de risque"),
-                                 ("labo", "LAB", "Stratégies testées")]),
+GROUPES = [
+    ("", [("accueil", "GO", "Vue d'ensemble")]),
+    ("Macroéconomie", [("taux", "TAUX", "Taux d'intérêt"), ("inflation", "INFL", "Inflation"), ("croissance", "EMPL", "Croissance et emploi"),
+                       ("dollar", "FX", "Dollar et devises"), ("risque", "RISQ", "Risque et crédit"), ("liquidite", "LIQ", "Liquidité"),
+                       ("marches", "MKT", "Marchés"), ("annonces", "ECO", "Agenda économique"), ("actus", "NEWS", "Actualités")]),
+    ("Or", [("pourquoi", "WHY", "Pourquoi l'or bouge"), ("fondamental", "FA", "Analyste et fondamental"), ("salle", "RISK", "Sentiment et Fed"),
+            ("data", "DATA", "Positionnement"), ("options", "OPT", "Carte des options")]),
+    ("Technique", [("direct", "CHART", "Graphiques"), ("resume", "RES", "Résumé technique"), ("technique", "TECH", "Structure et zones"),
+                   ("analyse", "HEAT", "Liquidité et saison"), ("stat", "STAT", "Statistiques de séance")]),
+    ("Outils", [("suivi", "JRN", "Journal et plan"), ("entrainement", "TRAIN", "Apprendre et s'entraîner"), ("labo", "LAB", "Stratégies testées")]),
 ]
+ECRANS = [(cle, code, titre, [(cle, code, titre)]) for _g, rr in GROUPES for cle, code, titre in rr]   # compatibilité
 
 
 def bloc_ecrans(data, a, ia, accueil):
-    """Navigation regroupée : 5 onglets, un sommaire en haut de chaque écran, chaque rubrique dans sa propre zone."""
+    """Terminal à rubriques : une barre latérale groupée (macro, or, technique, outils) et une seule rubrique affichée à la fois."""
     contenus = contenus_onglets(data, a, ia)
     contenus["accueil"] = accueil
     comp = a.get("_complements") or {}
@@ -6897,39 +6913,39 @@ def bloc_ecrans(data, a, ia, accueil):
     cal_tv = tv("embed-widget-events.js", {"colorTheme": "dark", "isTransparent": True, "width": "100%", "height": "100%",
                                            "locale": "fr", "importanceFilter": "0,1", "countryFilter": ACTIF["tv_pays"]},
                 "Calendrier économique en direct (TradingView)")
-    nav, panneaux = "", ""
-    for cle, code, titre, rubriques in ECRANS:
-        nav += (f'<button type="button" role="tab" data-tab="{cle}" aria-selected="false"><span class="fc">{code}</span>{esc(titre)}</button>')
-        if cle == "accueil":      # chaque bloc de la vue d'ensemble a sa propre zone ; le graphique en direct n'en a pas
-            panneaux += f'<div class="tabpanel" id="tab-accueil" role="tabpanel" aria-label="{esc(titre)}">{contenus["accueil"]}</div>'
-            continue
-        sommaire = ""
-        if len(rubriques) > 1:
-            sommaire = ('<div class="ec-som" role="navigation" aria-label="Dans cet écran"><span class="k">Dans cet écran</span>'
-                        + "".join(f'<a href="#analyse" data-aller="{r}"><span class="fc">{c}</span>{esc(t)}</a>' for r, c, t in rubriques) + '</div>')
-        corps = ""
-        for k, (r, c, t) in enumerate(rubriques):
-            if not contenus.get(r):
+    nav = ('<form class="cmd" role="search" onsubmit="return false"><label for="cmd">Fonction</label>'
+           '<input id="cmd" autocomplete="off" spellcheck="false" placeholder="TAUX, INFL, GO…" '
+           'aria-describedby="cmd-aide"><span id="cmd-aide" class="cmd-aide">touche / puis Entrée</span></form>')
+    panneaux = ""
+    for groupe, rubriques in GROUPES:
+        if groupe:
+            nav += f'<div class="nv-g" role="presentation">{esc(groupe)}</div>'
+        for r, c, t in rubriques:
+            nav += (f'<button type="button" role="tab" data-tab="{r}" aria-selected="false" title="{esc(t)}">'
+                    f'<span class="fc">{c}</span><span class="nv-t">{esc(t)}</span></button>')
+            if r == "accueil":      # chaque bloc de la vue d'ensemble a sa propre zone ; le graphique en direct n'en a pas
+                panneaux += f'<div class="tabpanel" id="tab-accueil" role="tabpanel" aria-label="{esc(t)}">{contenus["accueil"]}</div>'
                 continue
-            tete = f'<div class="ec-titre"><span class="fc">{c}</span><h2>{esc(t)}</h2></div>' if len(rubriques) > 1 else ""
+            if not contenus.get(r):
+                contenu, vide = f'<p class="vide">Rubrique indisponible pour le moment : données manquantes.</p>', True
+            else:
+                contenu, vide = contenus[r], False
+            macro_ = r in ("taux", "inflation", "croissance", "dollar", "risque", "liquidite")
+            tete = "" if macro_ else f'<div class="ec-titre"><span class="fc">{c}</span><h2>{esc(t)}</h2></div>'
             avant = apres = ""
-            contenu = contenus[r]
-            if r == "suivi" and journal is not None:      # saisie des vrais trades, jamais effacée par le robot
+            if r == "suivi" and journal is not None and not vide:      # saisie des vrais trades, jamais effacée par le robot
                 avant = journal.bloc_journal()
                 contenu = f'<h2 class="jr-sep">Le plan rejoué sur 60 jours</h2>{contenu}'
             if r == "annonces":
                 apres = (f'<details class="on-plus"><summary>Calendrier en direct (TradingView)</summary>'
                          f'<div class="tv-cal">{cal_tv}</div></details>')
             if r == "entrainement":      # manche en cours et score : hors des zones rafraîchies
-                corps += f'<div class="ec-sec" id="sec-{r}">{tete}{contenu}</div>'
-                continue
-            corps += (f'<div class="ec-sec" id="sec-{r}">{tete}{avant}<div data-zone="t-{r}">{contenu}</div>{apres}</div>')
-        panneaux += f'<div class="tabpanel" id="tab-{cle}" role="tabpanel" aria-label="{esc(titre)}">{sommaire}{corps}</div>'
-    nav += ('<form class="cmd" role="search" onsubmit="return false"><label for="cmd">Fonction</label>'
-            '<input id="cmd" autocomplete="off" spellcheck="false" placeholder="GO, TECH, AL 4100, CALC, AIDE" '
-            'aria-describedby="cmd-aide"><span id="cmd-aide" class="cmd-aide">touche / puis Entrée</span></form>')
-    return (f'<nav class="onglets" id="analyse" role="tablist" aria-label="Navigation">{nav}</nav>'
-            f'<div class="contenu">{panneaux}<div data-zone="sources">{bloc_sources()}</div></div>')
+                corps = f'<div class="ec-sec" id="sec-{r}">{tete}{contenu}</div>'
+            else:
+                corps = f'<div class="ec-sec" id="sec-{r}">{tete}{avant}<div data-zone="t-{r}">{contenu}</div>{apres}</div>'
+            panneaux += f'<div class="tabpanel" id="tab-{r}" role="tabpanel" aria-label="{esc(t)}" hidden>{corps}</div>'
+    return (f'<div class="mise"><nav class="onglets" id="analyse" role="tablist" aria-orientation="vertical" aria-label="Rubriques">{nav}</nav>'
+            f'<div class="contenu">{panneaux}<div data-zone="sources">{bloc_sources()}</div></div></div>')
 
 
 def titre_verdict(a):
@@ -6978,7 +6994,7 @@ def rendre_html(data, a, brief, ia=None, watch_min=None, site=False):
             + (theme.POLICES if pro else
                f'<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&'
                f'family=Barlow+Semi+Condensed:wght@400;500;600;700&display=swap" rel="stylesheet">') +
-            f'<style>{CSS}{decision.CSS if decision is not None else ""}{fondamental.CSS if fondamental is not None else ""}{onglets.CSS if onglets is not None else ""}{CSS_FIL}{entrainement.CSS}{options.CSS}{labo.CSS if labo is not None else ""}'
+            f'<style>{CSS}{decision.CSS if decision is not None else ""}{fondamental.CSS if fondamental is not None else ""}{onglets.CSS if onglets is not None else ""}{CSS_FIL}{entrainement.CSS}{macro.CSS}{options.CSS}{labo.CSS if labo is not None else ""}'
             f'.fd-plus summary{{cursor:pointer;font:600 15px var(--cond);padding:10px 0;color:var(--brass)}}'
             f'{theme.CSS if pro else ""}{poste.CSS if (pro and poste is not None) else ""}{marches.CSS if (pro and marches is not None) else ""}{donnees.CSS if (pro and donnees is not None) else ""}{eco.CSS if (pro and eco is not None) else ""}{direct.CSS if (pro and direct) else ""}{stats.CSS if (pro and stats) else ""}{journal.CSS if (pro and journal) else ""}{analyste.CSS if (pro and analyste) else ""}{pourquoi.CSS if (pro and pourquoi) else ""}{salle.CSS if (pro and salle) else ""}{ecran.CSS if (pro and ecran) else ""}.jr-sep{{margin-top:8px}}</style></head><body>{corps}'
             f'<script>{JS.replace("__CFG__", cfg)}</script>'
@@ -7252,6 +7268,15 @@ def donnees_demo():
     f["mich"] = pd.Series([3.1 + 0.1 * math.sin(i / 3) for i in range(nm)], index=mois)
     sem_t = pd.date_range(end=fin, periods=200, freq="W-TUE")
     f["claims"] = pd.Series([215000 + random.gauss(0, 9000) for _ in sem_t], index=sem_t)
+    f["bce"] = pd.Series([3.0 if i < 20 else (2.5 if i < 32 else 2.0) for i in range(nm)], index=mois)
+    f["hicp_ez"] = pd.Series([120 * (1.0019 ** i) for i in range(nm)], index=mois)
+    f["bund10"] = pd.Series([2.4 + 0.15 * math.sin(i / 5) for i in range(nm)], index=mois)
+    f["oat10"] = pd.Series([3.0 + 0.2 * math.sin(i / 5) + 0.004 * i for i in range(nm)], index=mois)
+    f["indpro"] = pd.Series([102 * (1.0006 ** i) + random.gauss(0, 0.3) for i in range(nm)], index=mois)
+    f["ventes"] = pd.Series([700000 * (1.003 ** i) + random.gauss(0, 2000) for i in range(nm)], index=mois)
+    f["confiance"] = pd.Series([65 + 6 * math.sin(i / 6) for i in range(nm)], index=mois)
+    trim = pd.date_range(end=fin, periods=16, freq="QS")
+    f["pib_us"] = pd.Series([2.4, 1.8, 3.1, 2.2, 1.6, 2.8, 3.0, 2.3, 1.2, -0.4, 3.3, 2.1, 1.5, 0.8, 1.9, 1.1], index=trim)
     ns = len(sem_t)
     mm = taux(180000, 9000).iloc[-ns:].values
     cot = pd.DataFrame({"date": sem_t, "mm_long": [n + 60000 for n in mm], "mm_short": [60000.0] * ns,
