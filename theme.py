@@ -220,7 +220,9 @@ table th{font-family:var(--text)}
 .mise:has(#tab-accueil:not([hidden]))>.onglets button{padding:6px 4px;justify-content:center}
 .mise:has(#tab-accueil:not([hidden]))>.onglets .fc{margin:0;min-width:0;width:100%}
 .mise:has(#tab-accueil:not([hidden]))>.onglets .cmd input{padding:6px 4px;font-size:11px}
-.mise .ws{--hws:calc(100vh - var(--haut-barre,57px) - 60px - var(--haut-fil,0px))}
+.mise .ws{--hws:calc(100vh - var(--haut-barre,57px) - 60px - 160px - var(--haut-fil,0px))}
+.mise .ws{min-height:470px}
+@media (max-height:860px){.pl-t .mc-spk{display:none}.mise .ws{--hws:calc(100vh - var(--haut-barre,57px) - 60px - 136px - var(--haut-fil,0px))}}
 @media (max-width:900px){
   .mise,.mise:has(#tab-accueil:not([hidden])){grid-template-columns:minmax(0,1fr)}
   .mise>.onglets,.mise:has(#tab-accueil:not([hidden]))>.onglets{flex-direction:row;height:auto;overflow-x:auto;overflow-y:hidden;padding:0 8px;border-right:0;border-bottom:1px solid var(--line);z-index:25}

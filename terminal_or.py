@@ -84,7 +84,7 @@ try:
 except ImportError:
     yf = None
 
-VERSION = "14.0"
+VERSION = "14.1"
 
 # ---------------------------------------------------------------------------
 # CONFIGURATION : tout ce que tu peux ajuster est ici
@@ -6706,6 +6706,18 @@ html:has(.fil-b){--haut-fil:38px}
 """
 
 
+def bandeau_cotations():
+    """Cotations en direct défilantes (TradingView) : or, argent, dollar, euro, taux, actions, pétrole, bitcoin."""
+    syms = [("OANDA:XAUUSD", "Or"), ("OANDA:XAGUSD", "Argent"), ("TVC:DXY", "Dollar index"), ("FX:EURUSD", "EUR/USD"),
+            ("FX:USDJPY", "USD/JPY"), ("TVC:US10Y", "Taux US 10 ans"), ("TVC:US02Y", "Taux US 2 ans"), ("FOREXCOM:SPXUSD", "S&P 500"),
+            ("FOREXCOM:NSXUSD", "Nasdaq 100"), ("EURONEXT:PX1", "CAC 40"), ("TVC:UKOIL", "Brent"), ("OANDA:XCUUSD", "Cuivre"),
+            ("BITSTAMP:BTCUSD", "Bitcoin")]
+    w = tv("embed-widget-ticker-tape.js", {"symbols": [{"proName": p_, "title": t_} for p_, t_ in syms], "showSymbolLogo": False,
+                                           "isTransparent": True, "displayMode": "regular", "colorTheme": "dark", "locale": "fr"},
+           "Cotations en direct (TradingView)", "height:46px")
+    return f'<div class="tk" aria-label="Cotations en direct">{w}</div>'
+
+
 def graphique_tv_accueil():
     """Graphique TradingView du poste de travail : compact, sans barre d'outils latérale."""
     return tv("embed-widget-advanced-chart.js", {
@@ -6999,8 +7011,10 @@ def bloc_ecrans(data, a, ia, accueil):
                                            "locale": "fr", "importanceFilter": "0,1", "countryFilter": ACTIF["tv_pays"]},
                 "Calendrier économique en direct (TradingView)")
     nav = ('<form class="cmd" role="search" onsubmit="return false"><label for="cmd">Fonction</label>'
-           '<input id="cmd" autocomplete="off" spellcheck="false" placeholder="TAUX, INFL, GO…" '
+           '<input id="cmd" list="cmd-liste" autocomplete="off" spellcheck="false" placeholder="TAUX, INFL, GO…" '
            'aria-describedby="cmd-aide"><span id="cmd-aide" class="cmd-aide">touche / puis Entrée</span></form>')
+    nav += ('<datalist id="cmd-liste">' + "".join(f'<option value="{c}">{esc(t)}</option>' for _g, rr in GROUPES for _r, c, t in rr)
+            + '<option value="AL 4000">Alerte de prix</option><option value="CALC">Calculateur de position</option><option value="AIDE">Aide</option></datalist>')
     panneaux = ""
     for groupe, rubriques in GROUPES:
         if groupe:
@@ -7057,6 +7071,8 @@ def rendre_html(data, a, brief, ia=None, watch_min=None, site=False):
         accueil = ecran.bloc(a, data, AJUST, COMPTE, st_, note_titre, direct.carte_echelle(), direct.sante(a["decision"], a, maintenant()),
                              salle, decision, salle.bloc_squawk(salle.squawk(data, data.get("intraday"), AJUST, maintenant()), maintenant()),
                              maintenant(), graph_tv=graphique_tv_accueil())
+        if accueil:      # bandeau de cotations en direct + pouls macro, au-dessus du poste de travail
+            accueil = bandeau_cotations() + f'<div data-zone="ws-pouls">{macro.pouls(y, f, a.get("fedwatch"))}</div>' + accueil
     if not accueil:   # mode dégradé (bougies intraday indisponibles) : marchés, explications et chiffres clés
         accueil = ('<p class="ps-avert">Bougies de l\'or indisponibles : la décision du plan et les niveaux sont en pause jusqu\'au prochain passage.</p>'
                    + salle.bloc_salle(data, a, AJUST, maintenant()) + pq_html)

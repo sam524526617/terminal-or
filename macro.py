@@ -609,3 +609,87 @@ CSS = """
 .mc-brut section{border:0!important;background:none!important;padding:0!important;margin:0!important}
 @media (max-width:900px){.mc-grille{grid-template-columns:minmax(0,1fr)}.mc-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.mc-kpi b{font-size:21px}}
 """
+
+
+# ---------------------------------------------------------------------------
+# POULS MACRO (bandeau de la vue d'ensemble)
+# ---------------------------------------------------------------------------
+
+def pouls(y, f, fw=None):
+    """Rangée de tuiles cliquables : l'essentiel de la macro, coloré selon l'effet sur l'or sur un mois."""
+    tuiles = []
+
+    def tuile(cible, lib, val, sous, effet, serie=None):
+        # effet : +1 favorable à l'or, −1 défavorable, 0 neutre, None inconnu
+        cl = {1: "pl-fav", -1: "pl-def"}.get(effet, "pl-neu")
+        tuiles.append((effet, f'<a class="pl-t {cl}" href="#analyse" data-aller="{cible}" title="Ouvrir la rubrique">'
+                              f'<span class="k">{esc(lib)}</span><b>{val}</b><small>{sous}</small>{spark(serie, 110, 22) if serie is not None else ""}</a>'))
+
+    def sens(v, s, seuil=0.0):
+        if v is None:
+            return None
+        return 0 if abs(v) <= seuil else (s if v > 0 else -s)
+    ch, cb = der(f.get("cible_haut")), der(f.get("cible_bas"))
+    sous_fed = "taux directeur"
+    effet_fed = None
+    if fw and fw.get("reunions"):
+        r = fw["reunions"][0]
+        dom = max((r["p_baisse"], "baisse"), (r["p_statu"], "pause"), (r["p_hausse"], "hausse"))
+        sous_fed = f'{r["date"]:%d/%m} : {dom[1]} {dom[0] * 100:.0f} %'
+        effet_fed = 1 if dom[1] == "baisse" else (-1 if dom[1] == "hausse" else 0)
+    tuile("taux", "Fed", f"{fr(cb, 2)}–{fr(ch, 2)} %" if cb is not None else "—", sous_fed, effet_fed, depuis(f.get("cible_haut"), 2))
+    cpi = glissement(f.get("cpi"))
+    d_cpi = (der(cpi) - float(cpi.iloc[-2])) if cpi is not None and len(cpi) > 1 else None
+    tuile("inflation", "Inflation US", fr(der(cpi), 1, unite=" %"), f"{fr(d_cpi, 1, True)} pt sur un mois" if d_cpi is not None else "CPI sur un an",
+          sens(d_cpi, -1, 0.05), depuis(cpi, 3))
+    ch_ = ecart(f.get("chomage"), 90)
+    tuile("croissance", "Chômage US", fr(der(f.get("chomage")), 1, unite=" %"), f"{fr(ch_, 1, True)} pt sur 3 mois" if ch_ is not None else "",
+          sens(ch_, 1, 0.05), depuis(f.get("chomage"), 3))
+    pib = propre(f.get("pib_us"))
+    tuile("croissance", "PIB US", fr(der(pib), 1, unite=" %"),
+          f"T{(pib.index[-1].month - 1) // 3 + 1} {pib.index[-1]:%Y}, annualisé" if pib is not None else "", None, depuis(pib, 4))
+    d10 = ecart(y.get("us10"), 30)
+    tuile("taux", "Taux 10 ans US", fr(der(y.get("us10")), 2, unite=" %"), f"{fr(d10 * 100, 0, True)} pb sur un mois" if d10 is not None else "",
+          sens(d10, -1, 0.05), depuis(y.get("us10"), 1))
+    dr = ecart(f.get("reel10"), 30)
+    tuile("taux", "Taux réel 10 ans", fr(der(f.get("reel10")), 2, unite=" %"), f"{fr(dr * 100, 0, True)} pb sur un mois" if dr is not None else "",
+          sens(dr, -1, 0.05), depuis(f.get("reel10"), 1))
+    dd = pct(y.get("dxy"), 30)
+    tuile("dollar", "Dollar (DXY)", fr(der(y.get("dxy")), 2), f"{fr(dd, 1, True)} % sur un mois" if dd is not None else "",
+          sens(dd, -1, 0.5), depuis(y.get("dxy"), 1))
+    dv = ecart(y.get("vix"), 7)
+    tuile("risque", "Peur (VIX)", fr(der(y.get("vix")), 1), f"{fr(dv, 1, True)} sur une semaine" if dv is not None else "",
+          sens(dv, 1, 1.0), depuis(y.get("vix"), 1))
+    fav = sum(1 for e, _ in tuiles if e == 1)
+    dfv = sum(1 for e, _ in tuiles if e == -1)
+    if fav > dfv:
+        verdict, cl = "FAVORABLE", "pl-fav"
+    elif dfv > fav:
+        verdict, cl = "DÉFAVORABLE", "pl-def"
+    else:
+        verdict, cl = "PARTAGÉ", "pl-neu"
+    tete = (f'<div class="pl-v {cl}"><span class="k">Contexte pour l\'or</span><b>{verdict}</b>'
+            f'<small>{fav} favorable{"s" if fav > 1 else ""} · {dfv} défavorable{"s" if dfv > 1 else ""}</small></div>')
+    return f'<div class="pl" role="list" aria-label="Pouls macro">{tete}{"".join(t for _, t in tuiles)}</div>'
+
+
+CSS += """
+.pl{display:grid;grid-template-columns:minmax(150px,1.15fr) repeat(8,minmax(0,1fr));gap:6px;margin:0 0 8px}
+.pl-t,.pl-v{position:relative;display:flex;flex-direction:column;gap:1px;padding:8px 10px 6px;border:1px solid var(--line);border-top:2px solid #3a3f4a;
+  background:linear-gradient(180deg,#0d0f13,#090a0d);text-decoration:none;color:var(--ink);min-width:0;overflow:hidden}
+.pl-t:hover{border-color:var(--brass);background:linear-gradient(180deg,#111722,#0a0d12)}
+.pl-t .k,.pl-v .k{font:600 9.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pl-t b{font:700 17px var(--mono);letter-spacing:-.02em;white-space:nowrap}
+.pl-t small{font:500 10.5px var(--mono);color:var(--steel);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pl-t .mc-spk{height:22px;margin-top:2px}
+.pl-fav{border-top-color:var(--up)} .pl-def{border-top-color:var(--down)}
+.pl-fav small{color:var(--up)} .pl-def small{color:var(--down)}
+.pl-fav .mc-spk polyline{stroke:var(--up)} .pl-def .mc-spk polyline{stroke:var(--down)}
+.pl-v{justify-content:center;border-top-width:2px}
+.pl-v b{font:700 21px var(--titre);letter-spacing:.08em}
+.pl-v.pl-fav b{color:var(--up)} .pl-v.pl-def b{color:var(--down)} .pl-v.pl-neu b{color:var(--steel)}
+.pl-v small{font:500 10.5px var(--mono);color:var(--mute)!important}
+.tk{height:46px;margin:0 0 8px;border:1px solid var(--line);background:#07080b;overflow:hidden}
+.tk .tradingview-widget-container{height:46px}
+@media (max-width:1300px){.pl{display:flex;overflow-x:auto;scrollbar-width:thin}.pl>*{flex:0 0 150px}}
+"""
