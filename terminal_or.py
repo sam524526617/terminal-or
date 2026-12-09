@@ -84,7 +84,7 @@ try:
 except ImportError:
     yf = None
 
-VERSION = "14.1"
+VERSION = "14.2"
 
 # ---------------------------------------------------------------------------
 # CONFIGURATION : tout ce que tu peux ajuster est ici
@@ -7016,12 +7016,26 @@ def bloc_ecrans(data, a, ia, accueil):
     nav += ('<datalist id="cmd-liste">' + "".join(f'<option value="{c}">{esc(t)}</option>' for _g, rr in GROUPES for _r, c, t in rr)
             + '<option value="AL 4000">Alerte de prix</option><option value="CALC">Calculateur de position</option><option value="AIDE">Aide</option></datalist>')
     panneaux = ""
+    y_, f_ = data.get("yahoo") or {}, data.get("fred") or {}
+
+    def val(s_, d, unite="", pct_jour=False):
+        v_ = macro.der(s_)
+        if v_ is None:
+            return ""
+        ch_ = macro.pct(s_, 1) if pct_jour else macro.ecart(s_, 1)
+        c_ = "" if not ch_ else (" up" if ch_ > 0 else " down")
+        return f'<span class="nv-v{c_}">{fp(v_, d) if not pct_jour else (("+" if ch_ and ch_ > 0 else "") + fp(ch_ or 0, 2) + " %")}{unite if not pct_jour else ""}</span>'
+    cpi_ = macro.glissement(f_.get("cpi"))
+    valeurs = {"taux": val(y_.get("us10"), 2, " %"), "inflation": (f'<span class="nv-v">{fp(macro.der(cpi_), 1)} %</span>' if cpi_ is not None else ""),
+               "croissance": val(f_.get("chomage"), 1, " %"), "dollar": val(y_.get("dxy"), 2), "risque": val(y_.get("vix"), 1),
+               "marches": val(y_.get("spx"), 0, pct_jour=True), "pourquoi": val(y_.get("or"), 0, pct_jour=True)}
+    maj_ = maintenant()
     for groupe, rubriques in GROUPES:
         if groupe:
             nav += f'<div class="nv-g" role="presentation">{esc(groupe)}</div>'
         for r, c, t in rubriques:
             nav += (f'<button type="button" role="tab" data-tab="{r}" aria-selected="false" title="{esc(t)}">'
-                    f'<span class="fc">{c}</span><span class="nv-t">{esc(t)}</span></button>')
+                    f'<span class="fc">{c}</span><span class="nv-t">{esc(t)}</span><span class="nv-vz" data-zone="nv-{r}">{valeurs.get(r, "")}</span></button>')
             if r == "accueil":      # chaque bloc de la vue d'ensemble a sa propre zone ; le graphique en direct n'en a pas
                 panneaux += f'<div class="tabpanel" id="tab-accueil" role="tabpanel" aria-label="{esc(t)}">{contenus["accueil"]}</div>'
                 continue
@@ -7042,7 +7056,9 @@ def bloc_ecrans(data, a, ia, accueil):
                 corps = f'<div class="ec-sec" id="sec-{r}">{tete}{contenu}</div>'
             else:
                 corps = f'<div class="ec-sec" id="sec-{r}">{tete}{avant}<div data-zone="t-{r}">{contenu}</div>{apres}</div>'
-            panneaux += f'<div class="tabpanel" id="tab-{r}" role="tabpanel" aria-label="{esc(t)}" hidden>{corps}</div>'
+            fil_ = (f'<div class="nv-fil"><span>{esc(groupe)}</span><i>›</i><b>{esc(t)}</b><span class="fc">{c}</span>'
+                    f'<em data-zone="fil-{r}">données de {maj_:%H:%M}</em></div>')
+            panneaux += f'<div class="tabpanel" id="tab-{r}" role="tabpanel" aria-label="{esc(t)}" hidden>{fil_}{corps}</div>'
     return (f'<div class="mise"><nav class="onglets" id="analyse" role="tablist" aria-orientation="vertical" aria-label="Rubriques">{nav}</nav>'
             f'<div class="contenu">{panneaux}<div data-zone="sources">{bloc_sources()}</div></div></div>')
 

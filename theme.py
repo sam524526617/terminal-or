@@ -196,7 +196,7 @@ table th{font-family:var(--text)}
 }
 
 /* ===== Terminal à rubriques : barre latérale, une rubrique à la fois ===== */
-.mise{display:grid;grid-template-columns:236px minmax(0,1fr);align-items:start}
+.mise{display:grid;grid-template-columns:262px minmax(0,1fr);align-items:start}
 .mise>.onglets{position:sticky;top:var(--haut-barre,57px);height:calc(100vh - var(--haut-barre,57px) - var(--haut-fil,0px));overflow-y:auto;display:flex;flex-direction:column;
   gap:1px;padding:12px 10px 24px;border:0;border-right:1px solid var(--line);background:rgba(6,8,12,.97);scrollbar-width:thin}
 .mise>.onglets button{display:flex;align-items:center;width:100%;text-align:left;padding:8px 10px;border:0;border-left:2px solid transparent;border-radius:0;
@@ -204,7 +204,19 @@ table th{font-family:var(--text)}
 .mise>.onglets button:hover{color:var(--ink);background:rgba(126,166,214,.06)}
 .mise>.onglets button.actif,.mise>.onglets button[aria-selected=true]{color:var(--ink);border-left-color:var(--brass);border-bottom:0;background:rgba(126,166,214,.1)}
 .mise>.onglets .fc{flex:none;min-width:46px;text-align:center;margin-right:10px}
-.nv-t{overflow:hidden;text-overflow:ellipsis}
+.nv-t{overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
+.nv-vz{flex:none;margin-left:6px}
+.nv-v{font:600 10.5px var(--mono);letter-spacing:0;color:var(--steel);text-transform:none}
+.nv-v.up{color:var(--up)} .nv-v.down{color:var(--down)}
+.mise>.onglets button{gap:0}
+.mise>.onglets button .fc{transition:background .15s,color .15s}
+.mise>.onglets button:hover .fc{border-color:var(--brass)}
+.nv-fil{display:flex;align-items:center;gap:8px;padding:14px 0 10px;margin-bottom:6px;border-bottom:1px solid var(--line);font:600 11px var(--mono);
+  letter-spacing:.1em;text-transform:uppercase;color:var(--mute)}
+.nv-fil i{font-style:normal;color:#4a4f5a} .nv-fil b{color:var(--ink);font-weight:700}
+.nv-fil .fc{font:700 10px var(--mono);color:var(--brass);border:1px solid rgba(126,166,214,.35);background:rgba(126,166,214,.08);padding:1px 6px;border-radius:2px}
+.nv-fil em{margin-left:auto;font-style:normal;letter-spacing:.04em;text-transform:none;color:#5d6270}
+.mise .tabpanel:not(#tab-accueil){padding-top:0}
 .nv-g{font:700 10.5px var(--mono);letter-spacing:.16em;text-transform:uppercase;color:#5d6270;padding:16px 10px 6px;border-top:1px solid var(--band2);margin-top:8px}
 .mise>.onglets .cmd{margin:0 0 6px;padding:0 0 10px;flex-direction:column;align-items:stretch;gap:5px;border-bottom:1px solid var(--band2)}
 .mise>.onglets .cmd input{width:100%}
@@ -215,7 +227,7 @@ table th{font-family:var(--text)}
 .mise:has(#tab-accueil:not([hidden])){grid-template-columns:74px minmax(0,1fr)}
 .mise:has(#tab-accueil:not([hidden]))>.onglets{padding:10px 6px}
 .mise:has(#tab-accueil:not([hidden]))>.onglets .nv-t,.mise:has(#tab-accueil:not([hidden]))>.onglets .cmd label,
-.mise:has(#tab-accueil:not([hidden]))>.onglets .cmd-aide{display:none}
+.mise:has(#tab-accueil:not([hidden]))>.onglets .cmd-aide,.mise:has(#tab-accueil:not([hidden]))>.onglets .nv-vz{display:none}
 .mise:has(#tab-accueil:not([hidden]))>.onglets .nv-g{font-size:0;padding:8px 0 4px;margin-top:6px}
 .mise:has(#tab-accueil:not([hidden]))>.onglets button{padding:6px 4px;justify-content:center}
 .mise:has(#tab-accueil:not([hidden]))>.onglets .fc{margin:0;min-width:0;width:100%}
@@ -226,7 +238,7 @@ table th{font-family:var(--text)}
 @media (max-width:900px){
   .mise,.mise:has(#tab-accueil:not([hidden])){grid-template-columns:minmax(0,1fr)}
   .mise>.onglets,.mise:has(#tab-accueil:not([hidden]))>.onglets{flex-direction:row;height:auto;overflow-x:auto;overflow-y:hidden;padding:0 8px;border-right:0;border-bottom:1px solid var(--line);z-index:25}
-  .mise>.onglets .nv-g,.mise>.onglets .cmd{display:none}
+  .mise>.onglets .nv-g,.mise>.onglets .cmd,.mise>.onglets .nv-vz{display:none}
   .mise>.onglets button,.mise:has(#tab-accueil:not([hidden]))>.onglets button{width:auto;flex:none;padding:12px 10px;border-left:0;border-bottom:2px solid transparent}
   .mise>.onglets button[aria-selected=true]{border-bottom-color:var(--brass)}
   .mise:has(#tab-accueil:not([hidden]))>.onglets .nv-t{display:inline}

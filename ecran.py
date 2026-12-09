@@ -122,22 +122,51 @@ def p_graphique(dz, decision, graph_tv=None):
 
 
 def p_pourquoi(P_):
+    """La dernière séance en vedette (variation, fourchette, moteurs colorés selon leur effet, titre de presse),
+    puis les séances précédentes en lignes compactes avec une barre proportionnelle."""
     if not P_:
         return panneau("pq", "Pourquoi l'or bouge", '<p class="ws-vide">Données insuffisantes.</p>')
+    X = P_[0]
+    cl = "flat" if X["calme"] else ("up" if X["sens"] > 0 else "down")
+
+    def puce(x):
+        c = "pos" if x["effet"] > 0 else ("neg" if x["effet"] < 0 else "neu")
+        barre = "" if x["explique"] else " pq-contre"
+        return (f'<span class="pq-c {c}{barre}" title="{esc(x.get("pourquoi") or "")}'
+                f'{"" if x["explique"] else " (mais l’or a fait l’inverse)"}">{esc(x["txt"])}</span>')
+    fonda = "".join(puce(x) for x in X["fonda"][:4])
+    tech = "".join(f'<span class="pq-c tec {"pos" if s_ > 0 else "neg" if s_ < 0 else "neu"}" title="{esc(d)}">{esc(lib)}</span>'
+                   for lib, d, s_ in X["tech"][:2])
+    evt = (f'<span class="pq-c evt">◆ {esc(X["evts"][0]["titre"])}</span>' if X.get("evts") else "")
+    moteur = next((x for x in X["fonda"] if x["explique"]), None)
+    m = X.get("macro") or {}
+    part = m.get("part")
+    rng = X["haut"] - X["bas"]
+    pos = (X["cloture"] - X["bas"]) / rng * 100 if rng > 0 else 50
+    titre = X["titres"][0] if X.get("titres") else None
+    hero = (f'<div class="pq-h {cl}"><div class="pq-h1"><time>{"Aujourd’hui" if X.get("en_cours") else JOURS[X["date"].weekday()] + " " + X["date"].strftime("%d/%m")}</time>'
+            f'<b>{fr(X["pct"], 2, True)} %</b><em>{fr(X["var"], 0, True)} $</em></div>'
+            f'<div class="pq-rg" title="fourchette de la séance"><span>{fr(X["bas"], 0)}</span><div><i style="left:{max(0, min(100, pos)):.0f}%"></i></div><span>{fr(X["haut"], 0)}</span></div>'
+            + (f'<p class="pq-mot"><span>Moteur principal</span>{esc(moteur["lib"])} : {esc(moteur.get("pourquoi") or "")}</p>' if moteur else "")
+            + (f'<div class="pq-part"><span>Taux et dollar expliquent</span><div><i style="width:{max(0, min(100, part * 100)):.0f}%"></i></div><b>{max(0, min(100, round(part * 100)))} %</b></div>'
+               if part is not None and part > 0 else "")
+            + f'<div class="pq-cs">{fonda}{tech}{evt}</div>'
+            + (f'<a class="pq-tt" href="{esc(titre["lien"])}" target="_blank" rel="noopener">« {esc(titre["titre"])} »<small>{esc(titre["source"])}</small></a>' if titre else "")
+            + f'<details><summary>explication complète</summary><p>{esc(X["clair"])}</p></details></div>')
+    mx = max(abs(Y["pct"]) for Y in P_[1:7]) if len(P_) > 1 else 1
     lig = ""
-    for X in P_:
-        cl = "flat" if X["calme"] else ("up" if X["sens"] > 0 else "down")
-        causes = [x["txt"] for x in X["fonda"] if x["explique"]][:2] + [t[0] for t in X["tech"] if t[2] == X["sens"]][:1]
-        if X.get("evts"):
-            causes.append(X["evts"][0]["titre"])
-        tete = X["titres"][0]["titre"] if X.get("titres") else ""
-        lig += (f'<li class="{cl}{" fort" if X["fort"] else ""}"><div class="pq-l1"><time>{JOURS[X["date"].weekday()]} {X["date"]:%d/%m}</time>'
-                f'<b>{fr(X["pct"], 2, True)} %</b><em>{fr(X["var"], 0, True)} $</em></div>'
-                f'<div class="pq-l2">{"".join(f"<span>{esc(c)}</span>" for c in causes) or "<span>flux, pas de cause visible</span>"}</div>'
-                + (f'<p>{esc(tete)}</p>' if tete else "") + f'<details><summary>explication</summary><p>{esc(X["clair"])}</p></details></li>')
-    return panneau("pq", "Pourquoi l'or bouge", f'<ul class="pq-ws">{lig}</ul>', '<a href="#analyse" data-aller="pourquoi">détail ›</a>',
-                   "Pour chaque séance : ce qui a bougé en même temps que l'or (dollar, taux, peur), l'annonce du jour, la technique et le titre "
-                   "de presse qui donne une cause. Ce sont des causes probables, pas des certitudes.")
+    for Y in P_[1:7]:
+        c_ = "flat" if Y["calme"] else ("up" if Y["sens"] > 0 else "down")
+        cause = next((x["lib"] for x in Y["fonda"] if x["explique"]), None) or (Y["evts"][0]["titre"] if Y.get("evts") else None) \
+            or (Y["tech"][0][0] if Y.get("tech") else "flux")
+        lig += (f'<li class="{c_}" title="{esc(Y["clair"])}"><time>{JOURS[Y["date"].weekday()]} {Y["date"]:%d/%m}</time>'
+                f'<div class="pq-b"><i style="width:{abs(Y["pct"]) / (mx or 1) * 100:.0f}%"></i></div><b>{fr(Y["pct"], 2, True)} %</b>'
+                f'<span>{esc(cause)}</span></li>')
+    corps = hero + (f'<div class="pq-k">Séances précédentes</div><ul class="pq-ls">{lig}</ul>' if lig else "")
+    return panneau("pq", "Pourquoi l'or bouge", corps, '<a href="#analyse" data-aller="pourquoi">détail ›</a>',
+                   "La dernière séance en détail : ce qui a bougé en même temps que l'or (vert : soutient l'or, rouge : pèse, barré : l'or a fait "
+                   "l'inverse), la part expliquée par les taux et le dollar, l'annonce et le titre de presse. Puis les séances précédentes. "
+                   "Ce sont des causes probables, pas des certitudes.")
 
 
 def p_marche(salle, y, f, fw):
@@ -276,17 +305,33 @@ CSS = """
 .gr-tf,.gr-m{display:flex;gap:8px;flex-wrap:wrap} .gr-m{color:var(--mute)}
 .gr-tf .up{color:var(--up)} .gr-tf .down{color:var(--down)} .gr-tf .flat{color:var(--mute)}
 /* pourquoi */
-.pq-ws{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
-.pq-ws li{padding:7px 0;border-bottom:1px solid var(--band2)}
-.pq-l1{display:flex;align-items:baseline;gap:8px} .pq-l1 time{font:600 11px var(--mono);color:var(--mute);width:72px;text-transform:uppercase}
-.pq-l1 b{font:700 15px var(--mono)} .pq-l1 em{font:500 11px var(--mono);font-style:normal;color:var(--mute)}
-.pq-ws li.up .pq-l1 b{color:var(--up)} .pq-ws li.down .pq-l1 b{color:var(--down)} .pq-ws li.flat .pq-l1 b{color:var(--steel)}
-.pq-ws li.fort{border-left:2px solid currentColor;padding-left:6px} .pq-ws li.fort.up{color:var(--up)} .pq-ws li.fort.down{color:var(--down)}
-.pq-ws li.fort>*{color:var(--ink)} .pq-ws li.fort .pq-l1 b{color:inherit}
-.pq-l2{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px} .pq-l2 span{font:600 10.5px var(--text);border:1px solid var(--line);padding:1px 6px;color:var(--steel)}
-.pq-ws p{margin:4px 0 0;font-size:12px;line-height:1.4;color:var(--mute)}
-.pq-ws details summary{font:600 10.5px var(--mono);color:var(--brass);cursor:pointer;margin-top:3px;list-style:none} .pq-ws details summary::before{content:"› "}
-.pq-ws details p{color:var(--ink)}
+.pq-h{padding:2px 0 8px;border-bottom:1px solid var(--line);margin-bottom:6px}
+.pq-h1{display:flex;align-items:baseline;gap:10px}
+.pq-h1 time{font:700 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+.pq-h1 b{font:700 30px/1.1 var(--titre);letter-spacing:.02em} .pq-h1 em{font:600 13px var(--mono);font-style:normal;color:var(--mute)}
+.pq-h.up .pq-h1 b{color:var(--up)} .pq-h.down .pq-h1 b{color:var(--down)} .pq-h.flat .pq-h1 b{color:var(--steel)}
+.pq-rg{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;margin:6px 0 8px;font:500 10.5px var(--mono);color:var(--mute)}
+.pq-rg>div{position:relative;display:block;width:100%;min-width:60px;height:4px;background:linear-gradient(90deg,rgba(255,90,95,.45),#2a2f3a 50%,rgba(47,210,125,.45))}
+.pq-rg>div>i{position:absolute;top:-4px;width:3px;height:12px;background:var(--ink);transform:translateX(-50%)}
+.pq-mot{margin:0 0 6px;font-size:12.5px;line-height:1.4;color:var(--ink)} .pq-mot span,.pq-part span,.pq-k{display:block;font:700 9.5px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--brass);margin-bottom:2px}
+.pq-part{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;align-items:center;margin-bottom:6px} .pq-part span{grid-column:1/-1;margin:0}
+.pq-part div{height:5px;background:#22262e} .pq-part div i{display:block;height:100%;background:var(--brass)} .pq-part b{font:700 12px var(--mono)}
+.pq-cs{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}
+.pq-c{font:600 10.5px var(--text);padding:2px 7px;border:1px solid var(--line);color:var(--steel);background:#101217}
+.pq-c.pos{color:var(--up);border-color:rgba(47,210,125,.4);background:rgba(47,210,125,.07)} .pq-c.neg{color:var(--down);border-color:rgba(255,90,95,.4);background:rgba(255,90,95,.07)}
+.pq-c.pq-contre{text-decoration:line-through;opacity:.65} .pq-c.evt{color:#9aa6ff;border-color:rgba(124,140,255,.4)} .pq-c.tec{border-style:dashed}
+.pq-tt{display:block;margin-top:6px;font-size:12px;line-height:1.4;color:var(--steel);text-decoration:none;border-left:2px solid var(--line);padding-left:8px}
+.pq-tt:hover{color:var(--ink);border-left-color:var(--brass)} .pq-tt small{display:block;font-size:10.5px;color:var(--mute)}
+.pq-h details summary{font:600 10.5px var(--mono);color:var(--brass);cursor:pointer;margin-top:6px;list-style:none} .pq-h details summary::before{content:"› "}
+.pq-h details p{margin:4px 0 0;font-size:12px;line-height:1.45;color:var(--ink)}
+.pq-k{margin:2px 0 4px}
+.pq-ls{list-style:none;margin:0;padding:0}
+.pq-ls li{display:grid;grid-template-columns:70px minmax(40px,1fr) 58px minmax(0,1.3fr);gap:8px;align-items:center;padding:4px 0;border-bottom:1px solid var(--band2);font-size:11.5px}
+.pq-ls time{font:600 10.5px var(--mono);color:var(--mute);text-transform:uppercase}
+.pq-b{height:6px;background:#15181e} .pq-b i{display:block;height:100%}
+.pq-ls li.up .pq-b i{background:var(--up)} .pq-ls li.down .pq-b i{background:var(--down)} .pq-ls li.flat .pq-b i{background:#4a4f5a}
+.pq-ls b{font:700 12px var(--mono);text-align:right} .pq-ls li.up b{color:var(--up)} .pq-ls li.down b{color:var(--down)} .pq-ls li.flat b{color:var(--steel)}
+.pq-ls span{color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* marchés */
 .mk-o{display:flex;gap:3px;margin-bottom:8px} .mk-o button{font:700 10.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;padding:3px 10px;border-radius:2px;background:transparent;border:1px solid var(--line);color:var(--mute)}
 .mk-o button.on{background:var(--brass);border-color:var(--brass);color:#000000}
