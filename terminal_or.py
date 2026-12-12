@@ -70,6 +70,7 @@ import marches  # fonction MKT : tableau de tous les marchés et courbe des taux
 import poste  # poste de pilotage : tout l'essentiel sur le premier écran
 import theme  # thème professionnel v8 (police, grille, navigation en haut)
 import entrainement  # fonction TRAIN : entraînement à l'aveugle sur les vraies bougies, simulateur de risque
+import recherche  # fonction ANA : analyse fondamentale autonome (une quarantaine d'analyses reliées)
 import macro  # rubriques macroéconomiques : taux, inflation, croissance, dollar, risque, liquidité
 import options  # fonction OPT : carte des options (murs, prix aimant, mouvement attendu)
 import labo  # labo des stratégies : résultats de backtest et statut
@@ -84,7 +85,7 @@ try:
 except ImportError:
     yf = None
 
-VERSION = "14.2"
+VERSION = "14.3"
 
 # ---------------------------------------------------------------------------
 # CONFIGURATION : tout ce que tu peux ajuster est ici
@@ -4269,6 +4270,14 @@ def analyser(data):
             a["fonda"] = fondamental.analyser(y, f, a, data.get("cal"), maintenant())
         except Exception as e:
             noter("Fondamental du plan", False, str(e)[:120])
+    a["recherche"] = None
+    if ACTIF["sym"] == "XAU/USD":
+        try:
+            a["recherche"] = recherche.analyser(y, f, a, data.get("cal"), maintenant())
+            for e_ in a["recherche"]["erreurs"]:
+                noter("Analyse fondamentale", False, e_)
+        except Exception as e:
+            noter("Analyse fondamentale", False, str(e)[:120])
     a["pourquoi"] = None
     if pourquoi is not None and ACTIF["sym"] == "XAU/USD":
         try:
@@ -6947,6 +6956,7 @@ def contenus_onglets(data, a, ia):
                         + '<details class="fd-plus"><summary>Graphiques longs, corrélations et devises</summary>'
                         + bloc_graphiques(y, f, data["cot"], a) + f'<section>{bloc_correlations(a)}</section>'
                         + bloc_devises(a) + '</details>'),
+        "recherche": recherche.bloc(a.get("recherche")),
         "annonces": eco_html(data, a),
         "actus": onglets.bloc_actus(news_et_fil(data), data.get("fed_off"), a.get("barometre"), MOTS_BAROMETRE, maintenant()) + bloc_liens_utiles(),
         "suivi": onglets.bloc_suivi((a["decision"] or {}).get("histo") if dz_ok else None, COMPTE, onglets.bloc_methode()),
@@ -6971,7 +6981,7 @@ GROUPES = [
     ("Macroéconomie", [("taux", "TAUX", "Taux d'intérêt"), ("inflation", "INFL", "Inflation"), ("croissance", "EMPL", "Croissance et emploi"),
                        ("dollar", "FX", "Dollar et devises"), ("risque", "RISQ", "Risque et crédit"), ("liquidite", "LIQ", "Liquidité"),
                        ("marches", "MKT", "Marchés"), ("annonces", "ECO", "Agenda économique"), ("actus", "NEWS", "Actualités")]),
-    ("Or", [("pourquoi", "WHY", "Pourquoi l'or bouge"), ("fondamental", "FA", "Analyste et fondamental"), ("salle", "RISK", "Sentiment et Fed"),
+    ("Or", [("recherche", "ANA", "Analyse fondamentale"), ("pourquoi", "WHY", "Pourquoi l'or bouge"), ("fondamental", "FA", "Analyste et fondamental"), ("salle", "RISK", "Sentiment et Fed"),
             ("data", "DATA", "Positionnement"), ("options", "OPT", "Carte des options")]),
     ("Technique", [("direct", "CHART", "Graphiques"), ("resume", "RES", "Résumé technique"), ("technique", "TECH", "Structure et zones"),
                    ("analyse", "HEAT", "Liquidité et saison"), ("stat", "STAT", "Statistiques de séance")]),
@@ -7029,6 +7039,9 @@ def bloc_ecrans(data, a, ia, accueil):
     valeurs = {"taux": val(y_.get("us10"), 2, " %"), "inflation": (f'<span class="nv-v">{fp(macro.der(cpi_), 1)} %</span>' if cpi_ is not None else ""),
                "croissance": val(f_.get("chomage"), 1, " %"), "dollar": val(y_.get("dxy"), 2), "risque": val(y_.get("vix"), 1),
                "marches": val(y_.get("spx"), 0, pct_jour=True), "pourquoi": val(y_.get("or"), 0, pct_jour=True)}
+    rr_ = a.get("recherche")
+    if rr_:
+        valeurs["recherche"] = f'<span class="nv-v{" up" if rr_["score"] >= 10 else " down" if rr_["score"] <= -10 else ""}">{rr_["score"]:+.0f}</span>'.replace("-", "−")
     maj_ = maintenant()
     for groupe, rubriques in GROUPES:
         if groupe:
@@ -7043,7 +7056,7 @@ def bloc_ecrans(data, a, ia, accueil):
                 contenu, vide = f'<p class="vide">Rubrique indisponible pour le moment : données manquantes.</p>', True
             else:
                 contenu, vide = contenus[r], False
-            macro_ = r in ("taux", "inflation", "croissance", "dollar", "risque", "liquidite")
+            macro_ = r in ("taux", "inflation", "croissance", "dollar", "risque", "liquidite", "recherche")
             tete = "" if macro_ else f'<div class="ec-titre"><span class="fc">{c}</span><h2>{esc(t)}</h2></div>'
             avant = apres = ""
             if r == "suivi" and journal is not None and not vide:      # saisie des vrais trades, jamais effacée par le robot
@@ -7088,7 +7101,7 @@ def rendre_html(data, a, brief, ia=None, watch_min=None, site=False):
                              salle, decision, salle.bloc_squawk(salle.squawk(data, data.get("intraday"), AJUST, maintenant()), maintenant()),
                              maintenant(), graph_tv=graphique_tv_accueil())
         if accueil:      # bandeau de cotations en direct + pouls macro, au-dessus du poste de travail
-            accueil = bandeau_cotations() + f'<div data-zone="ws-pouls">{macro.pouls(y, f, a.get("fedwatch"))}</div>' + accueil
+            accueil = bandeau_cotations() + f'<div data-zone="ws-pouls">{macro.pouls(y, f, a.get("fedwatch"), a.get("recherche"))}</div>' + accueil
     if not accueil:   # mode dégradé (bougies intraday indisponibles) : marchés, explications et chiffres clés
         accueil = ('<p class="ps-avert">Bougies de l\'or indisponibles : la décision du plan et les niveaux sont en pause jusqu\'au prochain passage.</p>'
                    + salle.bloc_salle(data, a, AJUST, maintenant()) + pq_html)
@@ -7111,7 +7124,7 @@ def rendre_html(data, a, brief, ia=None, watch_min=None, site=False):
             + (theme.POLICES if pro else
                f'<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&'
                f'family=Barlow+Semi+Condensed:wght@400;500;600;700&display=swap" rel="stylesheet">') +
-            f'<style>{CSS}{decision.CSS if decision is not None else ""}{fondamental.CSS if fondamental is not None else ""}{onglets.CSS if onglets is not None else ""}{CSS_FIL}{entrainement.CSS}{macro.CSS}.on-3col{{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}}.on-3col h3{{font:700 12px var(--titre);letter-spacing:.14em;text-transform:uppercase;color:var(--brass);margin:0 0 6px}}.on-liens{{list-style:none;margin:0;padding:0}}.on-liens li{{padding:6px 0;border-bottom:1px solid var(--band2);font-size:13.5px}}.on-liens a{{color:var(--ink);text-decoration:none}}.on-liens a:hover{{color:var(--brass)}}@media (max-width:900px){{.on-3col{{grid-template-columns:minmax(0,1fr)}}}}{options.CSS}{labo.CSS if labo is not None else ""}'
+            f'<style>{CSS}{decision.CSS if decision is not None else ""}{fondamental.CSS if fondamental is not None else ""}{onglets.CSS if onglets is not None else ""}{CSS_FIL}{entrainement.CSS}{macro.CSS}{recherche.CSS}.on-3col{{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}}.on-3col h3{{font:700 12px var(--titre);letter-spacing:.14em;text-transform:uppercase;color:var(--brass);margin:0 0 6px}}.on-liens{{list-style:none;margin:0;padding:0}}.on-liens li{{padding:6px 0;border-bottom:1px solid var(--band2);font-size:13.5px}}.on-liens a{{color:var(--ink);text-decoration:none}}.on-liens a:hover{{color:var(--brass)}}@media (max-width:900px){{.on-3col{{grid-template-columns:minmax(0,1fr)}}}}{options.CSS}{labo.CSS if labo is not None else ""}'
             f'.fd-plus summary{{cursor:pointer;font:600 15px var(--cond);padding:10px 0;color:var(--brass)}}'
             f'{theme.CSS if pro else ""}{poste.CSS if (pro and poste is not None) else ""}{marches.CSS if (pro and marches is not None) else ""}{donnees.CSS if (pro and donnees is not None) else ""}{eco.CSS if (pro and eco is not None) else ""}{direct.CSS if (pro and direct) else ""}{stats.CSS if (pro and stats) else ""}{journal.CSS if (pro and journal) else ""}{analyste.CSS if (pro and analyste) else ""}{pourquoi.CSS if (pro and pourquoi) else ""}{salle.CSS if (pro and salle) else ""}{ecran.CSS if (pro and ecran) else ""}.jr-sep{{margin-top:8px}}</style></head><body>{corps}'
             f'<script>{JS.replace("__CFG__", cfg)}</script>'
@@ -7138,6 +7151,8 @@ def construire_brief(data, a):
              f"20 j {nb(o['d20'], 2, True)} %). Amplitude attendue du jour : ±{nb(a['range_jour'], 0)} $.")
     if a.get("fonda"):
         L.append("FONDAMENTAL DU PLAN : " + a["fonda"]["synthese"])
+    if a.get("recherche"):
+        L.append("ANALYSE FONDAMENTALE AUTONOME : " + recherche.resume_texte(a["recherche"]))
     dz = a.get("decision")
     if dz and not dz.get("erreur"):
         if dz.get("ordre"):

@@ -615,7 +615,7 @@ CSS = """
 # POULS MACRO (bandeau de la vue d'ensemble)
 # ---------------------------------------------------------------------------
 
-def pouls(y, f, fw=None):
+def pouls(y, f, fw=None, ana=None):
     """Rangée de tuiles cliquables : l'essentiel de la macro, coloré selon l'effet sur l'or sur un mois."""
     tuiles = []
 
@@ -670,6 +670,11 @@ def pouls(y, f, fw=None):
         verdict, cl = "PARTAGÉ", "pl-neu"
     tete = (f'<div class="pl-v {cl}"><span class="k">Contexte pour l\'or</span><b>{verdict}</b>'
             f'<small>{fav} favorable{"s" if fav > 1 else ""} · {dfv} défavorable{"s" if dfv > 1 else ""}</small></div>')
+    if ana:     # verdict de l'analyse fondamentale complète (rubrique ANA)
+        cl = {"up": "pl-fav", "down": "pl-def"}.get(ana["ton"], "pl-neu")
+        tete = (f'<a class="pl-v {cl}" href="#analyse" data-aller="recherche" title="Ouvrir l\'analyse fondamentale">'
+                f'<span class="k">Analyse fondamentale</span><b>{esc(ana["label"])}</b>'
+                f'<small>{fr(ana["score"], 0, True)} / 100 · {len(ana["analyses"])} analyses</small></a>')
     return f'<div class="pl" role="list" aria-label="Pouls macro">{tete}{"".join(t for _, t in tuiles)}</div>'
 
 
@@ -685,7 +690,8 @@ CSS += """
 .pl-fav{border-top-color:var(--up)} .pl-def{border-top-color:var(--down)}
 .pl-fav small{color:var(--up)} .pl-def small{color:var(--down)}
 .pl-fav .mc-spk polyline{stroke:var(--up)} .pl-def .mc-spk polyline{stroke:var(--down)}
-.pl-v{justify-content:center;border-top-width:2px}
+.pl-v{justify-content:center;border-top-width:2px;text-decoration:none}
+a.pl-v:hover{border-color:var(--brass)} a.pl-v b{font-size:15px;white-space:nowrap}
 .pl-v b{font:700 21px var(--titre);letter-spacing:.08em}
 .pl-v.pl-fav b{color:var(--up)} .pl-v.pl-def b{color:var(--down)} .pl-v.pl-neu b{color:var(--steel)}
 .pl-v small{font:500 10.5px var(--mono);color:var(--mute)!important}
