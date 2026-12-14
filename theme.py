@@ -259,7 +259,7 @@ try {
   }
 } catch(e){}
 /* Barre de commande : un code de fonction puis Entrée ; « / » pour y aller depuis n'importe où */
-var CODES = {GO:'accueil', ACCUEIL:'accueil', MKT:'marches', MARCHES:'marches', DATA:'data', DONNEES:'data', TECH:'technique', FA:'fondamental', FONDA:'fondamental', ANA:'recherche', ANALYSE:'recherche', FUND:'recherche',
+var CODES = {GO:'accueil', ACCUEIL:'accueil', MKT:'marches', MARCHES:'marches', DATA:'data', DONNEES:'data', TECH:'technique', FA:'fondamental', FONDA:'fondamental', ANA:'recherche', ANALYSE:'recherche', FUND:'recherche', WEEK:'revue', SEMAINE:'revue', REVUE:'revue',
   ECO:'annonces', CAL:'annonces', NEWS:'actus', N:'actus', STAT:'stat', STATS:'stat', WHY:'pourquoi', POURQUOI:'pourquoi', RISK:'salle', CHART:'direct', HEAT:'analyse', LAB:'labo', TAUX:'taux', RATES:'taux', INFL:'inflation', CPI:'inflation', EMPL:'croissance', GDP:'croissance', PIB:'croissance', FX:'dollar', USD:'dollar', RISQ:'risque', LIQ:'liquidite', RES:'resume', RESUME:'resume', OPT:'options', OPTIONS:'options', TRAIN:'entrainement', ENTR:'entrainement', SIM:'entrainement', JRN:'suivi', JOURNAL:'suivi'};
 var cmd = document.getElementById('cmd');
 function aller(code){

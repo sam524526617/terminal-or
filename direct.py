@@ -189,7 +189,7 @@ def sante(dz, a, now):
 def dialogues():
     """Calculateur de position et aide : fenêtres ouvertes par commande, hors des zones rafraîchies."""
     codes = [("GO", "Vue d'ensemble : décision, pourquoi l'or bouge, niveaux"), ("TAUX", "Taux d'intérêt : Fed, BCE, courbe des taux"), ("INFL", "Inflation"), ("EMPL", "Croissance et emploi"),
-             ("FX", "Dollar et devises"), ("RISQ", "Risque et crédit"), ("LIQ", "Liquidité de la Fed"), ("ANA", "Analyse fondamentale : une quarantaine d'analyses reliées, verdict, scénarios"), ("TECH", "Technique : structure, zones, graphiques du plan"),
+             ("FX", "Dollar et devises"), ("RISQ", "Risque et crédit"), ("LIQ", "Liquidité de la Fed"), ("ANA", "Analyse fondamentale : une quarantaine d'analyses reliées, verdict, scénarios"), ("WEEK", "Revue de la semaine : ce que l'or a fait et pourquoi"), ("TECH", "Technique : structure, zones, graphiques du plan"),
              ("STAT", "… statistiques de séance"), ("OPT", "… carte des options : murs, prix aimant, mouvement attendu"), ("FA", "Fondamental : note de l'analyste, taux, dollar"), ("MKT", "… tous les marchés"),
              ("DATA", "… positionnement, volatilité, ratios"), ("ECO", "Agenda économique"), ("NEWS", "… actualités"),
              ("JRN", "Journal de trading"), ("TRAIN", "… entraînement à l'aveugle et simulateur de risque"),
