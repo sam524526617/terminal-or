@@ -237,22 +237,25 @@ THEMES_NEWS = [
 # Fil d'actualité élargi (squawk) : flux RSS de sites financiers, classés par rubrique (or, macro, marchés, monde).
 # (nom, adresse, rubrique, langue). Un flux qui ne répond pas est simplement ignoré.
 FLUX_ACTU = [
-    ("Les Échos", "https://services.lesechos.fr/rss/les-echos-finance-marches.xml", "marches", "fr"),
-    ("Les Échos", "https://services.lesechos.fr/rss/les-echos-economie.xml", "macro", "fr"),
+    ("La Tribune", "https://www.latribune.fr/feed.xml", "macro", "fr"),
     ("Le Monde", "https://www.lemonde.fr/economie/rss_full.xml", "macro", "fr"),
     ("Le Figaro", "https://www.lefigaro.fr/rss/figaro_economie.xml", "macro", "fr"),
     ("BFM Business", "https://www.bfmtv.com/rss/economie/", "macro", "fr"),
     ("Investing.com", "https://fr.investing.com/rss/news.rss", "marches", "fr"),
     ("Investing.com", "https://fr.investing.com/rss/news_11.rss", "or", "fr"),
-    ("Zonebourse", "https://www.zonebourse.com/rss/", "marches", "fr"),
     ("France 24", "https://www.france24.com/fr/eco-tech/rss", "monde", "fr"),
     ("BCE", "https://www.ecb.europa.eu/rss/press.html", "macro", "fr"),
     ("CNBC", "https://www.cnbc.com/id/20910258/device/rss/rss.html", "marches", "en"),
     ("CNBC", "https://www.cnbc.com/id/10000664/device/rss/rss.html", "macro", "en"),
     ("MarketWatch", "https://feeds.content.dowjones.io/public/rss/mw_topstories", "marches", "en"),
-    ("FXStreet", "https://www.fxstreet.com/rss/news", "marches", "en"),
-    ("Yahoo Finance", "https://finance.yahoo.com/news/rssindex", "marches", "en"),
-    ("Kitco", "https://www.kitco.com/news/rss/news.xml", "or", "en"),
+    ("investingLive", "https://investinglive.com/feed/news", "marches", "en"),
+    ("Bloomberg", "https://feeds.bloomberg.com/markets/news.rss", "marches", "en"),
+    ("Bloomberg", "https://feeds.bloomberg.com/economics/news.rss", "macro", "en"),
+    ("WSJ", "https://feeds.content.dowjones.io/public/rss/RSSMarketsMain", "marches", "en"),
+    ("Financial Times", "https://www.ft.com/markets?format=rss", "marches", "en"),
+    ("Investing.com", "https://www.investing.com/rss/news_11.rss", "or", "en"),
+    ("FXEmpire", "https://www.fxempire.com/api/v1/en/articles/rss/news", "marches", "en"),
+    ("Mining.com", "https://www.mining.com/feed/", "or", "en"),
 ]
 # Requêtes Google Actualités supplémentaires pour le fil (en plus des thèmes de la page Actualités)
 FIL_GOOGLE = [
@@ -652,8 +655,25 @@ def charger_fred_serie(code, depuis):
     return s
 
 
+def charger_yahoo_long():
+    """Six ans de clôtures pour l'apprentissage de l'analyse fondamentale (rubrique ANA) : n'alimente rien d'autre."""
+    if yf is None:
+        return None
+    cles = ["or", "dxy", "us10", "brent", "spx", "vix", "usdjpy", "usdcny", "usdinr", "eurusd", "gdx", "argent"]
+    tickers = [YAHOO[k][0] for k in cles]
+    close = extraire_close(telecharger_yahoo(tickers, "6y"), tickers)
+    out = {}
+    for k in cles:
+        t_ = YAHOO[k][0]
+        if t_ in close.columns and close[t_].notna().sum() > 300:
+            s = close[t_].dropna()
+            out[k] = s / 10 if k == "us10" and s.iloc[-1] > 20 else s
+    noter("Yahoo historique long (6 ans)", bool(out), f"{len(out)} séries")
+    return out or None
+
+
 def charger_fred():
-    depuis = (datetime.now() - timedelta(days=4 * 365)).strftime("%Y-%m-%d")
+    depuis = (datetime.now() - timedelta(days=6 * 365 + 60)).strftime("%Y-%m-%d")
     out, erreurs = {}, []
     with cf.ThreadPoolExecutor(max_workers=4) as ex:
         futs = {ex.submit(charger_fred_serie, code, depuis): cle for cle, (code, _) in FRED.items()}
@@ -762,6 +782,76 @@ def charger_gld():
         raise RuntimeError("fichier GLD illisible")
     noter("SPDR Gold Shares (GLD)", True)
     return s
+
+
+def charger_shanghai():
+    """Prix de référence de l'or à Shanghai (Bourse de l'or de Shanghai, SGE), en yuans par gramme, un point par séance.
+    Séance de l'après-midi (14 h 15, heure de Pékin), à défaut celle du matin."""
+    j = json.loads(http_get("https://www.sge.com.cn/graph/DayilyJzj", ttl_min=120, agents=(UA_NAVIGATEUR,),
+                            valider=lambda t: t.lstrip().startswith("{")))
+    pts = j.get("wp") or j.get("zp") or []
+    if len(pts) < 50:
+        raise RuntimeError("série SGE trop courte")
+    idx = (pd.to_datetime([p_[0] for p_ in pts], unit="ms", utc=True) + pd.Timedelta(hours=8)).tz_localize(None).normalize()
+    s = pd.Series([float(p_[1]) for p_ in pts], index=idx)
+    s = s[~s.index.duplicated(keep="last")].sort_index()
+    noter("Bourse de l'or de Shanghai (SGE)", True, f"{len(s)} séances, dernière le {s.index[-1]:%d/%m}")
+    return s
+
+
+BANQUES_OR = [("CHN", "Chine"), ("POL", "Pologne"), ("IND", "Inde"), ("TUR", "Turquie"), ("CZE", "Tchéquie"),
+              ("KAZ", "Kazakhstan"), ("UZB", "Ouzbékistan"), ("QAT", "Qatar"), ("HUN", "Hongrie"), ("SGP", "Singapour")]
+
+
+def charger_banques():
+    """Réserves d'or des banques centrales qui achètent le plus (FMI, données IRFCL, en onces), mois par mois.
+    Publiées avec un à deux mois de retard. Plus le dernier titre d'actualité sur leurs achats."""
+    depuis_ = (maintenant() - timedelta(days=760)).strftime("%Y-%m")
+    pays, series = [], {}
+
+    def un(code):
+        url = (f"https://api.imf.org/external/sdmx/3.0/data/dataflow/IMF.STA/IRFCL/+/{code}.IRFCLDT1_IRFCL56V_FTO.*.M"
+               f"?c%5BTIME_PERIOD%5D=ge:{depuis_}")
+        j = json.loads(http_get(url, ttl_min=720, agents=(UA_SCRIPT,), valider=lambda t: t.lstrip().startswith("{")))
+        st = j["data"]["structures"][0]
+        temps = [v.get("value", v.get("id")) for v in st["dimensions"]["observation"][0]["values"]]
+        for _k, v in (j["data"]["dataSets"][0].get("series") or {}).items():
+            obs = {temps[int(i)]: float(o[0]) for i, o in (v.get("observations") or {}).items() if o and o[0] not in (None, "")}
+            if obs:
+                s = pd.Series(obs)
+                s.index = pd.to_datetime([x.replace("-M", "-") for x in s.index])
+                return (s.sort_index() / ONCES_PAR_TONNE)      # onces -> tonnes
+        return None
+    def un_sur(code):
+        try:
+            return un(code)
+        except Exception:
+            return None
+    with cf.ThreadPoolExecutor(max_workers=5) as ex:
+        res = dict(zip([c for c, _ in BANQUES_OR], ex.map(un_sur, [c for c, _ in BANQUES_OR])))
+    for code, nom in BANQUES_OR:
+        s = res.get(code)
+        if s is None or len(s) < 4:
+            continue
+        series[code] = s
+        pays.append({"code": code, "nom": nom, "t": float(s.iloc[-1]), "mois": s.index[-1],
+                     "d1": float(s.iloc[-1] - s.iloc[-2]), "d3": float(s.iloc[-1] - s.iloc[-4]),
+                     "d12": float(s.iloc[-1] - s.iloc[-13]) if len(s) >= 13 else None})
+    if not pays:
+        raise RuntimeError("aucune série de réserves d'or (FMI)")
+    mois = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."]
+    dern = max(p_["mois"] for p_ in pays)
+    df = pd.concat(series, axis=1).sort_index().ffill()
+    total = df.sum(axis=1).diff().dropna()
+    titre = ""
+    try:
+        it = lire_rss("https://news.google.com/rss/search", params={"q": "central bank gold buying OR \"gold reserves\" central bank",
+                                                                        "hl": "en-US", "gl": "US", "ceid": "US:en"}, ttl_min=180, n=3)
+        titre = it[0]["titre"] if it else ""
+    except Exception:
+        pass
+    noter("FMI (réserves d'or des banques centrales)", True, f"{len(pays)} pays, jusqu'à {mois[dern.month - 1]} {dern.year}")
+    return {"pays": pays, "dernier": f"{mois[dern.month - 1]} {dern.year}", "serie": total.tail(24), "titre": titre}
 
 
 def charger_calendrier():
@@ -1100,14 +1190,16 @@ def gld_par_yahoo(data):
     """Secours si le fichier SPDR est bloqué : actifs du fonds GLD (Yahoo) convertis en tonnes, un relevé par jour,
     conservés dans l'historique. Les flux sur 5 jours apparaissent après une semaine de relevés."""
     hist = data.setdefault("hist", {})
-    snaps = hist.setdefault("gld_snap", {})
-    prix = derniere((data.get("yahoo") or {}).get("or"))
-    if yf is not None and prix:
+    hist.pop("gld_snap", None)          # ancienne méthode (encours d'actifs, souvent périmé chez Yahoo) : abandonnée
+    snaps = hist.setdefault("gld_parts", {})
+    if yf is not None:
         try:
             with VERROU_YAHOO:
-                actifs = yf.Ticker("GLD").info.get("totalAssets")
-            if actifs:
-                snaps[maintenant().date().isoformat()] = round(float(actifs) / prix / ONCES_PAR_TONNE, 2)
+                parts = yf.Ticker("GLD").info.get("sharesOutstanding")
+            if parts:
+                # chaque part détenait 0,1 once au lancement (18/11/2004) ; les frais (0,40 % par an) la réduisent chaque jour
+                ans = (maintenant().date() - date(2004, 11, 18)).days / 365.25
+                snaps[maintenant().date().isoformat()] = round(float(parts) * 0.1 * 0.996 ** ans / ONCES_PAR_TONNE, 2)
         except Exception:
             pass
     if len(snaps) > 60:
@@ -1121,8 +1213,8 @@ def gld_par_yahoo(data):
     if len(s) >= 4 and s.tail(4).nunique() == 1:
         noter("SPDR Gold Shares (GLD)", False, "secours Yahoo figé (valeur identique depuis 4 jours) : ignoré")
         return None
-    noter("SPDR Gold Shares (GLD)", True, f"estimé via Yahoo (actifs du fonds), {len(s)} relevé(s) quotidien(s) : "
-          f"flux disponibles après 6 relevés" if len(s) < 6 else f"estimé via Yahoo (actifs du fonds), {len(s)} relevés")
+    noter("SPDR Gold Shares (GLD)", True, f"calculé via Yahoo (parts du fonds × or par part), {len(s)} relevé(s) quotidien(s) : "
+          f"flux disponibles après 6 relevés" if len(s) < 6 else f"calculé via Yahoo (parts du fonds × or par part), {len(s)} relevés")
     return s
 
 
@@ -1344,6 +1436,9 @@ def collecter():
         "intermarche": (charger_intermarche, "Yahoo intermarché 15 min"),
         "devises": (charger_devises, "Yahoo devises"),
         "options": (charger_options, "Options du GLD (Yahoo)"),
+        "shanghai": (charger_shanghai, "Bourse de l'or de Shanghai (SGE)"),
+        "banques": (charger_banques, "FMI (réserves d'or des banques centrales)"),
+        "yahoo_long": (charger_yahoo_long, "Yahoo historique long (6 ans)"),
     }
     with cf.ThreadPoolExecutor(max_workers=8) as ex:
         futs = {ex.submit(fn): (cle, nom) for cle, (fn, nom) in taches.items()}
@@ -1798,10 +1893,19 @@ def _nombre(txt):
     return v * {"K": 1e3, "M": 1e6, "B": 1e9, "T": 1e12}.get(m.group(2), 1)
 
 
-def surprise_macro(cal):
-    """Indice de surprise maison : les données US publiées sortent-elles au-dessus ou en dessous des prévisions ?"""
-    lignes = []
-    for e in cal or []:
+def surprise_macro(cal, publies=None):
+    """Indice de surprise maison : les données US publiées sortent-elles au-dessus ou en dessous des prévisions ?
+    Calendrier de la semaine + chiffres gardés dans l'historique (30 derniers jours)."""
+    lignes, vus = [], set()
+    limite = maintenant() - timedelta(days=30)
+    tous = [dict(x, date=datetime.fromisoformat(x["t"])) for x in (publies or []) if x.get("t")] + list(cal or [])
+    tous = [e for e in tous if e.get("date") is not None and e["date"] >= limite]
+    tous.sort(key=lambda e: e["date"])
+    for e in tous:
+        cle = (e["titre"], e["date"].isoformat())
+        if cle in vus:
+            continue
+        vus.add(cle)
         a, p = _nombre(e.get("reel")), _nombre(e.get("prevision"))
         if a is None or p is None:
             continue
@@ -2631,16 +2735,26 @@ def type_annonce(titre):
 
 
 def memoriser_annonces(hist, cal):
-    connues = {(x["t"], x["type"]) for x in hist.setdefault("annonces", [])}
+    connues = {(x["t"], x["type"]): x for x in hist.setdefault("annonces", [])}
     now = maintenant()
     for e in cal or []:
         typ = type_annonce(e["titre"])
         if typ and e["impact"] == "High" and e["date"] < now:
             cle = (e["date"].isoformat(), typ)
             if cle not in connues:
-                hist["annonces"].append({"t": e["date"].isoformat(), "type": typ, "reel": e["reel"],
-                                         "prev": e["prevision"]})
-                connues.add(cle)
+                x = {"t": e["date"].isoformat(), "type": typ, "reel": e["reel"], "prev": e["prevision"]}
+                hist["annonces"].append(x)
+                connues[cle] = x
+            elif e["reel"] and not connues[cle].get("reel"):
+                connues[cle]["reel"] = e["reel"]
+    # tous les chiffres US publiés (impact fort et moyen), gardés 45 jours : base de l'indice de surprise
+    pub = {(x["titre"], x["t"]): x for x in hist.setdefault("publies", [])}
+    for e in cal or []:
+        if e.get("reel") and e.get("prevision") and e["date"] < now:
+            pub[(e["titre"], e["date"].isoformat())] = {"titre": e["titre"], "t": e["date"].isoformat(), "reel": e["reel"],
+                                                        "prevision": e["prevision"], "impact": e["impact"]}
+    limite = (now - timedelta(days=45)).isoformat()
+    hist["publies"] = sorted((x for x in pub.values() if x["t"] >= limite), key=lambda x: x["t"])
 
 
 def reactions_annonces(intra, hist):
@@ -2735,7 +2849,7 @@ def analyser_adjudications(adj):
     hist.sort(key=lambda x: str(x.get("auctionDate")))
     for i, x in enumerate(hist):
         d = quand(x)
-        if not d or d < maintenant() - timedelta(days=45):
+        if not d or d < maintenant() - timedelta(days=120):
             continue
         terme = x["securityTerm"]
         prec = [pd.to_numeric(y.get("bidToCoverRatio"), errors="coerce") for y in hist[:i] if y["securityTerm"] == terme][-6:]
@@ -4216,7 +4330,8 @@ def analyser(data):
     a["macro"] = macro
 
     a["barometre"] = barometre(data.get("news"))
-    a["surprise"] = surprise_macro(data.get("cal"))
+    memoriser_annonces(data.setdefault("hist", {"previsions": [], "annonces": []}), data.get("cal"))
+    a["surprise"] = surprise_macro(data.get("cal"), data["hist"].get("publies"))
     a["annonce"], a["zone_news"], a["minutes_annonce"] = prochaine_annonce(data.get("cal") or [])
     a["carnets"] = analyser_carnets(data.get("oanda"), (a.get("seance") or {}).get("atr"))
     s_ = a.get("seance")
@@ -4273,7 +4388,9 @@ def analyser(data):
     a["recherche"] = None
     if ACTIF["sym"] == "XAU/USD":
         try:
-            a["recherche"] = recherche.analyser(y, f, a, data.get("cal"), maintenant(), data.get("hist"))
+            a["recherche"] = recherche.analyser(y, f, a, data.get("cal"), maintenant(), data.get("hist"),
+                                                 sources={"shanghai": data.get("shanghai"), "banques": data.get("banques"), "yahoo_long": data.get("yahoo_long"),
+                                                          "heures": ((data.get("intraday") or {}).get("heures"))})
             for e_ in a["recherche"]["erreurs"]:
                 noter("Analyse fondamentale", False, e_)
         except Exception as e:
@@ -7508,7 +7625,26 @@ def donnees_demo():
         noter(nom, True, "données de démonstration")
     return {"saison": saison_demo, "yahoo": y, "fred": f, "cot": cot, "gld": gld, "cal": cal, "news": news, "zq": zq,
             "intraday": intraday, "courbe": courbe, "fed_off": fed_off, "tresor": {}, "nyfed": {}, "adjudic": adjudic,
-            "oanda": None, "options": options.demo(float(barres["close"].iloc[-1]) + 36.8), "intermarche": intermarche_demo(barres), "xaus": xaus_demo(barres, 36.8), "devises": devises_demo()}
+            "oanda": None, "options": options.demo(float(barres["close"].iloc[-1]) + 36.8), "intermarche": intermarche_demo(barres), "xaus": xaus_demo(barres, 36.8), "devises": devises_demo(),
+            "shanghai": shanghai_demo(y), "banques": banques_demo()}
+
+
+def shanghai_demo(y):
+    """Prix SGE fictif : or COMEX converti en yuans le gramme, avec une prime qui varie lentement."""
+    g, fx = y["or"], y.get("usdcny")
+    if fx is None:
+        return None
+    rng = np.random.default_rng(3)
+    prime = pd.Series(np.cumsum(rng.normal(0, 0.08, len(g))), index=g.index).clip(-1.5, 3) + 0.4
+    return (g * (1 + prime / 100) * fx.reindex(g.index).ffill() / 31.1034768).dropna()
+
+
+def banques_demo():
+    mois = pd.date_range(end=pd.Timestamp(datetime.now().date()).replace(day=1) - pd.DateOffset(months=2), periods=24, freq="MS")
+    pays = [{"code": c, "nom": n, "t": t_, "mois": mois[-1], "d1": d / 3, "d3": d, "d12": d * 4}
+            for (c, n), t_, d in zip(BANQUES_OR[:6], [2435.0, 515.0, 880.0, 640.0, 62.0, 310.0], [25.8, 14.0, 3.1, -6.0, 6.2, 4.0])]
+    return {"pays": pays, "dernier": f"{mois[-1]:%m/%Y}", "serie": pd.Series(np.linspace(20, 60, 24), index=mois),
+            "titre": "China extends gold-buying streak as central bank demand remains strong"}
 
 
 def xaus_demo(barres, base):

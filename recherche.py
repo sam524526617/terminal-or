@@ -509,7 +509,7 @@ def a_surprise(y, f, ctx):
     sc, n = su["score"], su["n"]
     sig = -clip(sc * 1.5, -1.5, 1.5)
     ex = "; ".join(f"{esc(l['titre'])} {esc(l['reel'])} (prévu {esc(l['prevision'])})" for l in su["lignes"][-3:])
-    texte = (f"Sur les {n} chiffres américains publiés ces deux semaines, le solde des surprises est de <b>{fr(sc * 100, 0, True)} %</b> "
+    texte = (f"Sur les {n} chiffres américains publiés ces 30 derniers jours, le solde des surprises est de <b>{fr(sc * 100, 0, True)} %</b> "
              + ("(au-dessus des prévisions) : l'économie surprend en bien, ce qui renforce le dollar et les taux, au détriment de l'or. "
                 if sc > 0.2 else "(en dessous des prévisions) : l'économie déçoit, ce qui pousse vers des baisses de taux, favorable à l'or. "
                 if sc < -0.2 else "(équilibré) : pas de biais. ") + (f"Derniers : {ex}." if ex else ""))
@@ -747,7 +747,8 @@ def a_adjudic(y, f, ctx):
     so = sum(1 for p in pas if p.get("qualite") == "solide")
     sig = clip((fa - so) * 0.4, -0.8, 1.2)
     der_ = pas[0]
-    texte = (f"Sur les {len(pas)} dernières adjudications de dette américaine (6 semaines), <b>{fa}</b> ont été faibles et <b>{so}</b> solides "
+    texte = (f"Sur les {len(pas)} dernières adjudications de dette américaine dont le résultat est publié (depuis le {pas[-1]['date']:%d/%m}), "
+             f"<b>{fa}</b> ont été faibles et <b>{so}</b> solides "
              f"(taux de couverture comparé à la moyenne des six précédentes). Dernière : {esc(der_['terme'])} le {der_['date']:%d/%m}, "
              f"couverture {fr(der_['btc'], 2)}" + (f" (moyenne {fr(der_['btc_moy'], 2)})" if der_.get("btc_moy") else "") + ". "
              + ("Une demande faible pour la dette US fait monter la prime de terme et nourrit la défiance : favorable à l'or."
@@ -832,6 +833,89 @@ def a_tendance(y, f, ctx):
     return A("flux", "Flux de tendance (fonds systématiques)", sig, 0.3, pc(c60), "sur 3 mois",
              [("Moyenne 50 j", fr(m50, 0, unite=" $")), ("Moyenne 200 j", fr(m200, 0, unite=" $")), ("Plus haut 1 an", fr(h52, 0, unite=" $"))],
              texte, depuis(s, 1), jdate(s))
+
+
+def prime_shanghai(y, ctx):
+    """Série de la prime de Shanghai en % : prix SGE converti en $ l'once contre l'or à Londres au même moment."""
+    sge, fx = propre(ctx.get("shanghai")), propre(y.get("usdcny"))
+    if sge is None or fx is None or len(sge) < 60:
+        return None
+    fxd = fx.copy()
+    fxd.index = fxd.index.normalize()
+    fxd = fxd[~fxd.index.duplicated(keep="last")]
+    usd = (sge * 31.1034768 / fxd.reindex(fxd.index.union(sge.index)).ffill().reindex(sge.index)).dropna()
+    base = ctx.get("base") or 0.0
+    px_fut = ctx.get("px") or 0.0
+    ratio = (1 - base / px_fut) if px_fut and base else 1.0     # future COMEX -> spot (écart mesuré aujourd'hui)
+    h = ctx.get("heures")
+    ref = None
+    if h is not None and len(h):
+        c = h["close"].dropna()
+        idx = c.index.tz_convert("UTC") if c.index.tz is not None else c.index.tz_localize("UTC")
+        c = pd.Series(c.to_numpy(), index=idx)
+        t_fix = (usd.index + pd.Timedelta(hours=6, minutes=15)).tz_localize("UTC")     # 14 h 15 à Pékin
+        vals = []
+        for t_ in t_fix:
+            av = c[:t_]
+            vals.append(float(av.iloc[-1]) if len(av) and (t_ - av.index[-1]) <= pd.Timedelta(hours=3) else np.nan)
+        ref = pd.Series(vals, index=usd.index)
+    g = propre(y.get("or"))
+    if g is not None:      # repli : clôture COMEX de la veille
+        gd = g.copy()
+        gd.index = gd.index.normalize()
+        gd = gd[~gd.index.duplicated(keep="last")]
+        veille = gd.shift(1).reindex(gd.index.union(usd.index)).ffill().reindex(usd.index)
+        ref = veille if ref is None else ref.fillna(veille)
+    if ref is None:
+        return None
+    prime = ((usd / (ref * ratio)) - 1) * 100
+    prime = prime.dropna()
+    if len(prime) < 20 or abs(float(prime.tail(20).median())) > 6:     # écart impossible : données incohérentes
+        return None
+    return prime
+
+
+def a_shanghai(y, f, ctx):
+    pr = prime_shanghai(y, ctx)
+    if pr is None or len(pr) < 40:
+        return None
+    lv, m20 = float(pr.iloc[-1]), float(pr.tail(20).mean())
+    hist = pr.tail(250)
+    med, sd = float(hist.median()), float(hist.std()) or 0.5
+    p = float((hist <= m20).mean() * 100)
+    z = (m20 - med) / sd
+    sig = clip(z * 0.6, -1.2, 1.2)
+    px = ctx.get("px") or 0
+    sge = propre(ctx.get("shanghai"))
+    texte = (f"L'or se paie <b>{fr(lv, 2, True)} %</b> à Shanghai par rapport à Londres (environ {fr(lv / 100 * px, 0, True)} $ l'once), "
+             f"<b>{fr(m20, 2, True)} %</b> en moyenne sur 20 séances, contre {fr(med, 2, True)} % d'habitude sur un an ({ordinal(p)}). "
+             + ("Une prime élevée signale une forte demande chinoise (particuliers, bijoutiers, importateurs) : les acheteurs chinois "
+                "paient plus cher pour obtenir du métal, un soutien de fond pour les prix mondiaux." if z > 0.8 else
+                "Une prime faible ou une décote signale une demande chinoise en retrait : l'or manque d'un de ses premiers acheteurs." if z < -0.8 else
+                "La demande chinoise est dans la normale de l'année.")
+             + f" Prix de référence SGE : {fr(der(sge), 2)} yuans le gramme.")
+    return A("flux", "Demande chinoise (prime de Shanghai)", sig, 0.45, fr(lv, 2, True, " %"), f"moyenne 20 séances {fr(m20, 2, True)} %",
+             [("Moyenne 20 j", fr(m20, 2, True, " %")), ("Normale 1 an", fr(med, 2, True, " %")), ("Sur 1 an", ordinal(p)),
+              ("SGE", fr(der(sge), 2, unite=" ¥/g"))], texte, pr.tail(250), pr.index[-1])
+
+
+def a_banques(y, f, ctx):
+    bq = ctx.get("banques")
+    if not bq or not bq.get("pays"):
+        return None
+    tot3 = sum(x["d3"] for x in bq["pays"] if x.get("d3") is not None)
+    ach = [x for x in bq["pays"] if (x.get("d3") or 0) > 0.5]
+    sig = clip(tot3 / 40, -1, 1.2)
+    det = ", ".join(f"{esc(x['nom'])} {fr(x['d3'], 1, True)} t" for x in sorted(bq["pays"], key=lambda x: -(x.get("d3") or 0))[:5])
+    texte = (f"Sur les trois derniers mois connus (jusqu'à {esc(bq['dernier'])}), les banques centrales suivies ont ajouté <b>{fr(tot3, 1, True)} tonnes</b> "
+             f"à leurs réserves ({det}). " + (f"{len(ach)} achètent activement. " if ach else "")
+             + "Depuis 2022, ces achats (plus de 1 000 tonnes par an au niveau mondial) sont le principal moteur de fond de l'or : "
+             "ils expliquent pourquoi l'or a monté malgré des taux réels élevés. "
+             + (f"Dernière nouvelle : « {esc(bq['titre'])} »." if bq.get("titre") else "")
+             + " Source : FMI (publié avec un à deux mois de retard).")
+    return A("flux", "Achats des banques centrales", sig, 0.5, fr(tot3, 1, True, " t"), f"3 mois jusqu'à {esc(bq['dernier'])}",
+             [(x["nom"], fr(x.get("d3"), 1, True, " t")) for x in sorted(bq["pays"], key=lambda x: -(x.get("d3") or 0))[:4]],
+             texte, bq.get("serie"), None)
 
 
 def a_vol_or(y, f, ctx):
@@ -963,7 +1047,7 @@ ANALYSES = [a_reel, a_fedwatch, a_deux_ans, a_courbe, a_prime, a_decompo,
             a_dxy, a_differentiel, a_yen, a_yuan, a_or_devises,
             a_vol, a_credit, a_nfci, a_actions, a_geo,
             a_liquidite, a_adjudic,
-            a_cot, a_etf, a_physique, a_tendance, a_vol_or,
+            a_cot, a_etf, a_physique, a_shanghai, a_banques, a_tendance, a_vol_or,
             a_equilibre, a_flux_caches, a_mines, a_metaux, a_regime]
 
 
@@ -1222,41 +1306,71 @@ def _stats(s, fwd, n_horizon):
     return {"n": len(df), "actifs": len(act), "hit": hit, "ic": ic, "t": t}
 
 
+def _mult(st):
+    # rétrécissement : rien sous |t| = 1, plein effet à |t| = 2 ; borné entre ×0,4 et ×1,6
+    return 1 + clip(st["ic"] * 3, -0.6, 0.6) * clip(abs(st["t"]) - 1, 0, 1)
+
+
+def _composite(S, mults=None):
+    num = den = 0
+    poids_th = {k: p_ for k, _, p_ in THEMES}
+    for col in S:
+        th, c = CONF_HIST.get(col, ("inter", 0.3))
+        w = c * poids_th.get(th, 1) * ((mults or {}).get(col, 1.0))
+        num = num + S[col].fillna(0) * w
+        den = den + S[col].notna() * w
+    return (num / den.replace(0, np.nan) * 50).dropna()
+
+
+def _bilan(comp, fwd20, base_hausse):
+    st = _stats(comp / 50, fwd20, 20)
+    df = pd.concat([comp, fwd20], axis=1, keys=["c", "r"]).dropna()
+    if not st or len(df) < 60:
+        return None
+    nets = df[df["c"].abs() >= 10]
+    fav, dfv = df[df["c"] >= 10], df[df["c"] <= -10]
+    return {"hit": float((np.sign(nets["c"]) == np.sign(nets["r"])).mean() * 100) if len(nets) >= 20 else None,
+            "ic": st["ic"], "n": len(df), "moy_fav": float(fav["r"].mean()) if len(fav) >= 10 else None,
+            "moy_def": float(dfv["r"].mean()) if len(dfv) >= 10 else None, "moy_tout": float(df["r"].mean()),
+            "base_hausse": float((df["r"] > 0).mean() * 100) if base_hausse is None else base_hausse,
+            "debut": df.index[0], "fin": df.index[-1]}
+
+
 def valider(y, f):
+    """Rejoue les analyses de marché sur tout l'historique disponible (jusqu'à 6 ans).
+    1) Test à l'aveugle : les poids sont appris sur les premiers 60 % de la période, puis le verdict est jugé sur les 40 %
+       suivants, qu'il n'a jamais vus. C'est le chiffre honnête.
+    2) Poids en direct : appris sur toute la période (avec rétrécissement)."""
     S, g = signaux_historiques(y, f)
     if S is None or S.empty:
         return None
     fwd5, fwd20 = (g.shift(-5) / g - 1) * 100, (g.shift(-20) / g - 1) * 100
-    base_hausse = float((fwd20.dropna() > 0).mean() * 100) if fwd20.notna().sum() else None
     res = {}
     for col in S:
         s5, s20 = _stats(S[col], fwd5, 5), _stats(S[col], fwd20, 20)
         if not s20:
             continue
-        t, ic = s20["t"], s20["ic"]
-        # rétrécissement : rien sous |t| = 1, plein effet à |t| = 2 ; borné entre ×0,4 et ×1,6
-        mult = 1 + clip(ic * 3, -0.6, 0.6) * clip(abs(t) - 1, 0, 1)
-        res[col] = {"hit5": s5["hit"] if s5 else None, "hit20": s20["hit"], "ic": ic, "t": t, "n": s20["n"],
-                    "actifs": s20["actifs"], "mult": mult}
-    # score composite rejoué (partie marché du verdict), avec les poids de base
-    num = den = 0
-    for col in S:
-        th, c = CONF_HIST.get(col, ("inter", 0.3))
-        w = c * dict((k, p_) for k, _, p_ in THEMES).get(th, 1)
-        num = num + S[col].fillna(0) * w
-        den = den + S[col].notna() * w
-    comp = (num / den.replace(0, np.nan) * 50).dropna()
-    st = _stats(comp / 50, fwd20, 20)
-    df = pd.concat([comp, fwd20], axis=1, keys=["c", "r"]).dropna()
-    fav, dfv = df[df["c"] >= 10], df[df["c"] <= -10]
-    compo = None
-    if st and len(df) >= 60:
-        compo = {"hit": float((np.sign(df.loc[df["c"].abs() >= 10, "c"]) == np.sign(df.loc[df["c"].abs() >= 10, "r"])).mean() * 100)
-                 if (df["c"].abs() >= 10).sum() >= 20 else None,
-                 "ic": st["ic"], "n": len(df), "moy_fav": float(fav["r"].mean()) if len(fav) >= 10 else None,
-                 "moy_def": float(dfv["r"].mean()) if len(dfv) >= 10 else None, "moy_tout": float(df["r"].mean()),
-                 "base_hausse": base_hausse, "debut": df.index[0], "fin": df.index[-1]}
-    return {"analyses": res, "composite": compo, "serie": comp}
+        res[col] = {"hit5": s5["hit"] if s5 else None, "hit20": s20["hit"], "ic": s20["ic"], "t": s20["t"], "n": s20["n"],
+                    "actifs": s20["actifs"], "mult": _mult(s20)}
+    compo = _bilan(_composite(S, {k: v["mult"] for k, v in res.items()}), fwd20, None)
+    # test à l'aveugle
+    aveugle = None
+    idx = S.dropna(how="all").index
+    if len(idx) >= 500:
+        coupe = idx[int(len(idx) * 0.6)]
+        appr = S.index < coupe - pd.Timedelta(days=30)          # 20 séances de marge : aucune fuite du futur
+        mults_appr = {}
+        for col in S:
+            st = _stats(S[col][appr], fwd20[appr], 20)
+            if st:
+                mults_appr[col] = _mult(st)
+        test = S.index >= coupe
+        r_test = fwd20[test]
+        b_appris = _bilan(_composite(S[test], mults_appr), r_test, None)
+        b_base = _bilan(_composite(S[test]), r_test, None)
+        if b_appris:
+            aveugle = {"appris": b_appris, "base": b_base, "coupe": coupe, "mults": mults_appr}
+    return {"analyses": res, "composite": compo, "aveugle": aveugle, "serie": _composite(S)}
 
 
 # ---------------------------------------------------------------------------
@@ -1389,7 +1503,7 @@ def lecture_publication(e):
     return titre, msg, sens_or
 
 
-def analyser(y, f, a, cal, now, hist=None):
+def analyser(y, f, a, cal, now, hist=None, sources=None):
     """Toutes les analyses et la synthèse. `a` : dictionnaire d'analyse du terminal (Fed, COT, ETF, régime…)."""
     px = der(y.get("or"))
     b_reel, _ = beta(y.get("or"), f.get("reel10"), "pb", 120)
@@ -1397,7 +1511,8 @@ def analyser(y, f, a, cal, now, hist=None):
     ctx = {"px": px, "b_reel": b_reel, "b_dxy": b_dxy, "fw": a.get("fedwatch"), "surprise": a.get("surprise"),
            "devises": a.get("devises"), "barometre": a.get("barometre"), "liq": a.get("liquidite"), "adjudic": a.get("adjudic"),
            "cot": a.get("cot"), "gld": a.get("gld"), "structure": a.get("structure"), "vol": a.get("vol"),
-           "regime_f": (a.get("fonda") or {}).get("regime"), "regime": a.get("regime")}
+           "regime_f": (a.get("fonda") or {}).get("regime"), "regime": a.get("regime"), "base": a.get("base")}
+    ctx.update(sources or {})
     an, erreurs = [], []
     for fn in ANALYSES:
         try:
@@ -1408,7 +1523,7 @@ def analyser(y, f, a, cal, now, hist=None):
             erreurs.append(f"{fn.__name__}: {str(e)[:60]}")
     V = None
     try:
-        V = valider(y, f)
+        V = valider({**y, **((sources or {}).get("yahoo_long") or {})}, f)
     except Exception as e:
         erreurs.append(f"validation: {str(e)[:60]}")
     if V:       # poids appris : la confiance de chaque analyse testée est ajustée à son pouvoir prédictif mesuré
@@ -1460,8 +1575,13 @@ def analyser(y, f, a, cal, now, hist=None):
         ph.append(f"Régime macro : <b>{q['nom'].lower()}</b>.")
     cp = (V or {}).get("composite")
     if cp and cp.get("hit") is not None:
-        ph.append(f"Rejouée sur deux ans, la partie marché de cette lecture a vu juste <b>{cp['hit']:.0f} %</b> du temps à 20 séances "
-                  f"(l'or a monté {cp['base_hausse']:.0f} % du temps sur la période) ; les poids sont ajustés en conséquence.")
+        av = (V or {}).get("aveugle") or {}
+        if av.get("appris", {}).get("hit") is not None:
+            ph.append(f"Testée à l'aveugle sur des séances qu'elle n'avait jamais vues, la partie marché de cette lecture a vu juste "
+                      f"<b>{av['appris']['hit']:.0f} %</b> du temps à 20 séances (l'or a monté {av['appris']['base_hausse']:.0f} % du temps).")
+        else:
+            ph.append(f"Rejouée sur l'historique, la partie marché de cette lecture a vu juste <b>{cp['hit']:.0f} %</b> du temps à 20 séances "
+                      f"(l'or a monté {cp['base_hausse']:.0f} % du temps sur la période) ; les poids sont ajustés en conséquence.")
     ph.append("Horizon : quelques jours à quelques semaines. Le décor, pas le point d'entrée : la technique décide du moment.")
     R = {"analyses": an, "themes": themes, "score": score, "label": label, "ton": ton, "conviction": conviction, "accord": accord,
             "sens": sens, "quadrant": q, "contra": contra, "pour": pour, "contre": contre, "synthese": " ".join(ph),
@@ -1516,8 +1636,8 @@ def ligne_valid(x):
     m = v["mult"]
     effet = ("poids renforcé" if m > 1.05 else "poids réduit" if m < 0.95 else "poids inchangé")
     cl = "up" if m > 1.05 else "down" if m < 0.95 else ""
-    return (f'<div class="rf-vd" title="Formule rejouée chaque jour sur deux ans et comparée à ce que l\'or a fait ensuite">'
-            f'<span>Testé sur 2 ans : {h} · corrélation {fr(v["ic"], 2, True)}</span><b class="{cl}">{effet} ×{fr(m, 2)}</b></div>')
+    return (f'<div class="rf-vd" title="Formule rejouée chaque jour sur l\'historique et comparée à ce que l\'or a fait ensuite">'
+            f'<span>Testé sur l\'historique : {h} · corrélation {fr(v["ic"], 2, True)}</span><b class="{cl}">{effet} ×{fr(m, 2)}</b></div>')
 
 
 def carte_analyse(x):
@@ -1622,10 +1742,21 @@ def bloc(R):
                      f'<div><span class="k">Or 20 j quand favorable</span><b>{fr(cp.get("moy_fav"), 1, True, " %") if cp.get("moy_fav") is not None else "—"}</b>'
                      f'<small>en moyenne</small></div><div><span class="k">Or 20 j quand défavorable</span>'
                      f'<b>{fr(cp.get("moy_def"), 1, True, " %") if cp.get("moy_def") is not None else "—"}</b><small>en moyenne (tout : {fr(cp.get("moy_tout"), 1, True, " %")})</small></div></div>'
-                     f'<p class="rf-n">Période testée : du {cp["debut"]:%d/%m/%Y} au {cp["fin"]:%d/%m/%Y}, {cp["n"]} séances. Pour être utile, le verdict doit faire '
-                     f'nettement mieux que la référence. Deux ans, c\'est peu : ces chiffres guident les poids, ils ne garantissent rien.</p>')
+                     f'<p class="rf-n">Sur toute la période, du {cp["debut"]:%d/%m/%Y} au {cp["fin"]:%d/%m/%Y} ({cp["n"]} séances), avec les poids appris sur cette même '
+                     f'période : ces chiffres sont flatteurs par construction. Le test à l\'aveugle ci-dessous est le chiffre honnête.</p>')
+        av = V.get("aveugle")
+        if av:
+            a_, b_ = av["appris"], av["base"] or {}
+            gain = (a_["hit"] - a_["base_hausse"]) if a_.get("hit") is not None else None
+            verdict_av = ("fait mieux que la référence" if (gain or 0) >= 3 else "ne fait pas mieux que la référence" if gain is not None and gain < 1
+                          else "fait à peine mieux que la référence")
+            intro += (f'<div class="rf-av"><b>Test à l\'aveugle</b> : poids appris jusqu\'au {av["coupe"]:%d/%m/%Y}, verdict jugé ensuite sur '
+                      f'{a_["n"]} séances qu\'il n\'avait jamais vues. Il a vu juste <b>{fr(a_.get("hit"), 0, unite=" %")}</b> du temps à 20 séances '
+                      f'(référence : l\'or a monté {fr(a_["base_hausse"], 0)} % du temps ; sans poids appris : {fr(b_.get("hit"), 0, unite=" %")}). '
+                      f'Or à 20 séances quand favorable <b>{fr(a_.get("moy_fav"), 1, True, " %")}</b>, quand défavorable '
+                      f'<b>{fr(a_.get("moy_def"), 1, True, " %")}</b>. Verdict : il {verdict_av}.</div>')
         appr = (f'<section class="rf-box"><h3>Ce que l\'historique apprend au terminal</h3>{intro}'
-                f'<p class="rf-n">Chaque analyse de marché est rejouée séance par séance sur deux ans avec la même formule, puis comparée à ce que '
+                f'<p class="rf-n">Chaque analyse de marché est rejouée séance par séance sur tout l\'historique disponible (jusqu\'à 6 ans) avec la même formule, puis comparée à ce que '
                 f'l\'or a fait 5 et 20 séances plus tard. Son poids dans le verdict est ajusté selon son pouvoir prédictif mesuré (×0,4 à ×1,6). '
                 f'Les données macro mensuelles, le positionnement et l\'actualité ne sont pas rejoués (dates de publication incertaines).</p>'
                 f'<div class="mc-tab-w"><table class="mc-tab"><thead><tr><th>Analyse</th><th>Juste à 5 j</th><th>Juste à 20 j</th>'
@@ -1724,6 +1855,7 @@ CSS = """
 .rf-kp b{font:700 20px var(--mono)} .rf-kp small{font:500 10.5px var(--mono);color:var(--mute)}
 .rf-mem{width:100%;height:auto;display:block;margin:4px 0 8px} .rf-ax{font:500 10px var(--mono);fill:var(--mute)}
 .rf-bs{color:var(--brass)}
+.rf-av{margin:0 0 10px;padding:9px 12px;border:1px solid var(--brass);background:#12100a;font-size:13px;line-height:1.55}
 @media (max-width:900px){.rf-kp{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .rf-cf i{display:inline-block;width:6px;height:6px;margin-left:2px;border-radius:50%;background:#2a2e36} .rf-cf i.on{background:var(--brass)}
 @media (max-width:900px){.rf-hero,.rf-2,.rf-scs{grid-template-columns:minmax(0,1fr)}.rf-ths{grid-template-columns:repeat(2,minmax(0,1fr))}
