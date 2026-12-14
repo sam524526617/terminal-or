@@ -4206,6 +4206,8 @@ def contexte_controle(a):
                                                               "confirmations_presentes", "invalidation", "ref")},
                                    zone=({"bas": tr["zone"]["bas"], "haut": tr["zone"]["haut"]} if tr.get("zone") else None)))(a.get("trader") or {}),
         "avert": 30,
+        "ana": ({"score": round(a["recherche"]["score"], 1), "label": recherche.libelle(a["recherche"]["score"])[0]}
+                if (a.get("recherche") or {}).get("score") is not None else None),
         "avances": (lambda c: {
             "pd": ({"zone": c["pd"]["zone"], "pos": c["pd"]["pos"]} if c.get("pd") else None),
             "balayages": [{"sens": x["sens"], "lib": x["lib"], "niveau": x["niveau"] + AJUST, "age": x["age"]} for x in c["balayages"]],

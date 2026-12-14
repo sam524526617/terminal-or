@@ -6,7 +6,8 @@ FONCTION JRN : le journal des vrais trades
 Le terminal sait ce que le plan aurait fait ; il ne sait pas ce que tu as fait. Ici tu notes tes trades réels
 (entrée, stop, sortie, taille, conforme au plan ou non). Le journal calcule le résultat en R et en dollars,
 les statistiques (réussite, gain moyen, profit factor, pire baisse), compare tes trades conformes au plan à tes
-trades hors plan, et alimente le verrou de risque de la Vue d'ensemble : deux trades pris ou −2 R dans la journée,
+trades hors plan, retrouve pour chaque trade le verdict fondamental (ANA) et les annonces proches, dresse ton profil
+(avec ou contre le fondamental, près ou loin des annonces, séance, heure), et alimente le verrou de risque de la Vue d'ensemble : deux trades pris ou −2 R dans la journée,
 et le terminal affiche « limite du jour atteinte ».
 
 Tout est enregistré dans le navigateur (rien n'est envoyé) : pense à exporter une sauvegarde de temps en temps.
@@ -21,6 +22,7 @@ def bloc_journal():
         'le rejeu du plan, qui dit si tu gagnes. Enregistré dans ce navigateur seulement : exporte une sauvegarde régulièrement.</p>'
         '<div class="jr-kpis" id="jr-kpis"></div>'
         '<div class="jr-deux"><div class="jr-courbe" id="jr-courbe"></div><div class="jr-lecture" id="jr-lecture"></div></div>'
+        '<div class="jr-profil" id="jr-profil"></div>'
         '<form class="jr-form" id="jr-form" autocomplete="off">'
         '<label>Date et heure d\'entrée<input type="datetime-local" id="jr-t" required></label>'
         '<label>Sens<select id="jr-sens"><option value="1">Achat</option><option value="-1">Vente</option></select></label>'
@@ -33,7 +35,7 @@ def bloc_journal():
         '<div class="jr-actions"><button type="submit" class="or">Ajouter le trade</button>'
         '<span class="jr-msg" id="jr-msg" role="status"></span></div></form>'
         '<div class="tbl"><table class="jr-tab" id="jr-tab"><thead><tr><th>Entrée</th><th>Sens</th><th>Type</th><th>Prix</th><th>Stop</th>'
-        '<th>Sortie</th><th>Lots</th><th>Résultat</th><th>En $</th><th>Note</th><th></th></tr></thead><tbody></tbody></table></div>'
+        '<th>Sortie</th><th>Lots</th><th>Résultat</th><th>En $</th><th>Contexte</th><th>Note</th><th></th></tr></thead><tbody></tbody></table></div>'
         '<div class="jr-outils"><button type="button" id="jr-csv">Exporter en CSV</button>'
         '<button type="button" id="jr-json">Sauvegarde complète</button>'
         '<label class="jr-import">Restaurer une sauvegarde<input type="file" id="jr-import" accept="application/json,.json"></label></div>'
@@ -70,6 +72,11 @@ CSS = """
 .jr-tab button{font-size:12px;padding:4px 8px}
 .jr-tab input{width:92px;background:#000;border:1px solid var(--line);border-radius:6px;color:var(--ink);font:500 13px var(--mono);padding:5px 7px}
 .jr-vide{color:var(--mute);padding:14px 10px}
+.jr-profil{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:14px;min-width:0}
+.jr-profil:empty{display:none}
+.jr-prof td.jr-pt{font-weight:600;color:var(--ink)} .jr-prof tbody tr:has(td.jr-pt) td{border-top:1px solid var(--line)}
+.jr-pn{font-size:12px;color:var(--mute);margin:8px 0 0;line-height:1.45}
+.jr-tab td.jr-cx{font-family:var(--mono);font-size:12.5px;line-height:1.35} .jr-tab td.jr-cx small{color:var(--mute);font-family:var(--text)}
 .jr-outils{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;align-items:center}
 .jr-import{font-size:13px;color:var(--mute);border:1px solid var(--line);border-radius:6px;padding:6px 12px;cursor:pointer;background:var(--band)}
 .jr-import input{display:none}
@@ -118,6 +125,42 @@ function verrou(){
   }
 }
 
+/* Contexte du trade : verdict fondamental (ANA) au moment de l'entrée et annonce forte à moins d'une heure.
+   Pris dans le contexte en direct si le trade vient d'être saisi, sinon dans l'historique publié avec le site. */
+var HIST = null, HIST_DEM = false;
+function ctxDirect(){ try { return JSON.parse((document.getElementById('ctx') || {}).textContent || 'null'); } catch(e){ return null; } }
+function labAna(s){ return s >= 30 ? 'HAUSSIER' : s >= 10 ? 'PLUTÔT HAUSSIER' : s <= -30 ? 'BAISSIER' : s <= -10 ? 'PLUTÔT BAISSIER' : 'NEUTRE'; }
+function contexte(t){
+  var c = {};
+  var pts = (HIST && HIST.ana) || [], best = null;
+  pts.forEach(function(p){ var d = t.t - Date.parse(p[0]); if (d >= -15 * 60000 && d <= 3 * 3600000 && (!best || Math.abs(d) < best.d)) best = {d: Math.abs(d), s: p[1]}; });
+  if (best) c.ana = best.s;
+  else if (Math.abs(Date.now() - t.t) < 2 * 3600000){ var C = ctxDirect(); if (C && C.ana) c.ana = C.ana.score; }
+  var an = null;
+  ((HIST && HIST.annonces) || []).forEach(function(x){ var d = (t.t - Date.parse(x.t)) / 60000; if (Math.abs(d) <= 60 && (!an || Math.abs(d) < Math.abs(an.m))) an = {nom: x.type, m: Math.round(d)}; });
+  c.annonce = an;
+  return c;
+}
+function enrichir(){
+  var ch = false;
+  TR.forEach(function(t){
+    if (t.ctx && t.ctx.ana != null) return;
+    var c = contexte(t);
+    if (c.ana != null || (c.annonce && !(t.ctx && t.ctx.annonce))){ t.ctx = c; ch = true; }
+  });
+  if (ch){ sauver(); rendre(); }
+}
+function chargerHist(){
+  if (HIST_DEM) return; HIST_DEM = true;
+  fetch('historique.json', {cache: 'no-store'}).then(function(r){ return r.ok ? r.json() : null; })
+    .then(function(j){ HIST = j || {}; enrichir(); }).catch(function(){ HIST = {}; });
+}
+function alignement(t){
+  var a = t.ctx && t.ctx.ana; if (a == null) return 'Fondamental inconnu';
+  var x = a * t.sens; return x >= 10 ? 'Avec le fondamental' : (x <= -10 ? 'Contre le fondamental' : 'Fondamental neutre');
+}
+function procheAnnonce(t){ var a = t.ctx && t.ctx.annonce; return a ? (Math.abs(a.m) <= 30 ? 'Annonce à ±30 min' : 'Annonce à ±1 h') : 'Hors annonce'; }
+
 /* Statistiques */
 function stats(){
   var clos = TR.filter(function(t){ return resR(t) != null; }).sort(function(a, b){ return a.t - b.t; });
@@ -136,6 +179,9 @@ function stats(){
   S.jour = groupe(function(t){ return ['dimanche','lundi','mardi','mercredi','jeudi','vendredi','samedi'][new Date(t.t).getDay()]; });
   S.seance = groupe(function(t){ var h = new Date(t.t).getHours(); return h < 9 ? 'Asie (0 h – 9 h)' : (h < 14 ? 'Londres (9 h – 14 h)' : 'New York (14 h – 23 h)'); });
   S.sens = groupe(function(t){ return t.sens > 0 ? 'Achats' : 'Ventes'; });
+  S.align = groupe(alignement);
+  S.annonce = groupe(procheAnnonce);
+  S.heure = groupe(function(t){ var h = Math.floor(new Date(t.t).getHours() / 3) * 3; return ('0' + h).slice(-2) + ' h – ' + ('0' + (h + 3)).slice(-2) + ' h'; });
   return S;
 }
 function courbe(c){
@@ -168,8 +214,40 @@ function lecture(S){
   var sn = Object.keys(S.sens); if (sn.length > 1) L.push(sn.map(function(k){ return k + ' : ' + res(S.sens[k]); }).join(' · ') + '.');
   if (S.gainMoy != null && S.perteMoy != null) L.push('Gain moyen <b>' + sg(S.gainMoy, 2) + ' R</b>, perte moyenne <b>' + sg(S.perteMoy, 2) + ' R</b>' +
     (S.perteMoy < -1.05 ? ' : tes pertes dépassent 1 R, le stop n’est pas toujours respecté.' : '.'));
+  var av = S.align['Avec le fondamental'], co = S.align['Contre le fondamental'];
+  if (av && co) L.push('Avec le verdict fondamental (ANA) : ' + res(av) + '. Contre lui : ' + res(co) + '.' +
+    (som(co) / co.length < som(av) / av.length ? ' Tes trades à contre-courant du fondamental te coûtent.' : ' Contre le fondamental tu fais mieux sur cet échantillon : tu trades peut-être des excès de court terme.'));
+  else if (av) L.push('Tous tes trades dont le contexte est connu vont dans le sens du fondamental : ' + res(av) + '.');
+  else if (co) L.push('Tes trades dont le contexte est connu vont contre le fondamental : ' + res(co) + '.');
+  var na = S.annonce['Annonce à ±30 min'], ha = S.annonce['Hors annonce'];
+  if (na && ha) L.push('Pris à 30 min ou moins d’une annonce forte : ' + res(na) + '. Hors annonce : ' + res(ha) + '.');
   if (S.n < 30) L.push('Moins de 30 trades clos : ces chiffres bougent encore beaucoup, ne tire pas de conclusion définitive.');
   return L;
+}
+function profil(S){
+  var som = function(a){ return a.reduce(function(x, y){ return x + y; }, 0); };
+  var cl = function(v){ return v > 0 ? 'up' : (v < 0 ? 'down' : ''); };
+  function lignes(titre, g, ordre){
+    var ks = ordre ? ordre.filter(function(k){ return g[k]; }) : Object.keys(g).sort();
+    return ks.map(function(k, i){
+      var a = g[k], m = som(a) / a.length, w = a.filter(function(x){ return x > 0; }).length / a.length;
+      return '<tr>' + (i ? '<td></td>' : '<td class="jr-pt">' + titre + '</td>') + '<td>' + esc(k) + '</td><td class="num">' + a.length + '</td>' +
+        '<td class="num">' + nb(w * 100, 0) + ' %</td><td class="num ' + cl(m) + '">' + sg(m, 2) + ' R</td><td class="num ' + cl(som(a)) + '">' + sg(som(a), 1) + ' R</td></tr>';
+    }).join('');
+  }
+  return '<span class="k">Ton profil : où tu gagnes, où tu perds</span><div class="tbl"><table class="jr-tab jr-prof"><thead><tr><th>Critère</th><th></th><th>Trades</th><th>Réussite</th><th>Par trade</th><th>Total</th></tr></thead><tbody>' +
+    lignes('Fondamental (ANA)', S.align, ['Avec le fondamental', 'Fondamental neutre', 'Contre le fondamental', 'Fondamental inconnu']) +
+    lignes('Annonces', S.annonce, ['Annonce à ±30 min', 'Annonce à ±1 h', 'Hors annonce']) +
+    lignes('Séance', S.seance, ['Asie (0 h – 9 h)', 'Londres (9 h – 14 h)', 'New York (14 h – 23 h)']) +
+    lignes('Heure d’entrée', S.heure) + lignes('Sens', S.sens, ['Achats', 'Ventes']) + lignes('Type', S.setup, ['Plan', 'Hors plan']) +
+    '</tbody></table></div><p class="jr-pn">Le verdict fondamental et les annonces sont retrouvés automatiquement à l’heure de chaque trade (historique du terminal). ' +
+    '« Avec » = ton sens va dans celui du score ANA d’au moins 10 points.</p>';
+}
+function ctxCellule(t){
+  var c = t.ctx || {}, h = '';
+  if (c.ana != null){ var x = c.ana * t.sens; h += '<span class="' + (x >= 10 ? 'up' : x <= -10 ? 'down' : '') + '" title="Verdict fondamental au moment du trade">ANA ' + sg(c.ana, 0) + '</span>'; }
+  if (c.annonce) h += (h ? '<br>' : '') + '<small>' + esc(c.annonce.nom) + ' ' + (c.annonce.m >= 0 ? '+' : '−') + Math.abs(c.annonce.m) + ' min</small>';
+  return h || '<small>—</small>';
 }
 function rendre(){
   var kp = $('#jr-kpis'); if (!kp) return;
@@ -188,6 +266,8 @@ function rendre(){
     $('#jr-courbe').innerHTML = '<span class="k">Courbe de résultats (en R)</span>' + courbe(S.courbe);
     $('#jr-lecture').innerHTML = '<span class="k">Lecture</span><ul>' + lecture(S).map(function(x){ return '<li>' + x + '</li>'; }).join('') + '</ul>';
   }
+  var pf = $('#jr-profil');
+  if (pf) pf.innerHTML = S.n ? profil(S) : '';
   var tb = $('#jr-tab tbody');
   var lignes = TR.slice().sort(function(a, b){ return b.t - a.t; }).map(function(t){
     var r = resR(t), d = resD(t);
@@ -195,10 +275,10 @@ function rendre(){
       '<td class="' + (t.setup === 'Hors plan' ? 'jr-hp' : '') + '">' + esc(t.setup || 'Plan') + '</td><td class="num">' + nb(t.entree, 2) + '</td><td class="num">' + nb(t.stop, 2) + '</td>' +
       '<td class="num">' + (t.sortie == null ? '<input inputmode="decimal" placeholder="prix" aria-label="Prix de sortie">' : nb(t.sortie, 2)) + '</td><td class="num">' + nb(t.lots, 2) + '</td>' +
       '<td class="num ' + cl(r) + '">' + (r == null ? 'en cours' : sg(r, 2) + ' R') + '</td><td class="num ' + cl(d) + '">' + (d == null ? '—' : sg(d, 0) + ' $') + '</td>' +
-      '<td class="jr-n">' + esc(t.note || '') + '</td><td>' + (t.sortie == null ? '<button type="button" data-a="clore">Clôturer</button> ' : '') +
+      '<td class="jr-cx">' + ctxCellule(t) + '</td><td class="jr-n">' + esc(t.note || '') + '</td><td>' + (t.sortie == null ? '<button type="button" data-a="clore">Clôturer</button> ' : '') +
       '<button type="button" data-a="suppr" aria-label="Supprimer ce trade">Suppr.</button></td></tr>';
   }).join('');
-  tb.innerHTML = lignes || '<tr><td colspan="11" class="jr-vide">Aucun trade enregistré.</td></tr>';
+  tb.innerHTML = lignes || '<tr><td colspan="12" class="jr-vide">Aucun trade enregistré.</td></tr>';
   verrou();
 }
 function msg(t, err){ var m = $('#jr-msg'); if (m){ m.textContent = t; m.className = 'jr-msg' + (err ? ' err' : ''); } }
@@ -214,6 +294,7 @@ document.addEventListener('submit', function(ev){
   if (err){ msg(err, true); return; }
   TR.push({id: Date.now() + '-' + Math.round(Math.random() * 1e6), t: t, sens: sens, entree: e, stop: st, sortie: so, lots: lots,
            setup: $('#jr-setup').value, note: $('#jr-note').value.trim()});
+  TR[TR.length - 1].ctx = contexte(TR[TR.length - 1]);
   sauver(); rendre(); msg('Trade ajouté.');
   ['jr-entree', 'jr-stop', 'jr-sortie', 'jr-note'].forEach(function(i){ document.getElementById(i).value = ''; });
 });
@@ -237,11 +318,11 @@ document.addEventListener('click', function(ev){
   var jourF = cleJour(Date.now());
   if (ev.target.id === 'jr-json') telecharger('journal-or-' + jourF + '.json', JSON.stringify({version: 1, trades: TR}, null, 1), 'application/json');
   if (ev.target.id === 'jr-csv'){
-    var l = ['date;sens;type;entree;stop;sortie;lots;resultat_R;resultat_dollars;note'];
+    var l = ['date;sens;type;entree;stop;sortie;lots;resultat_R;resultat_dollars;score_ana;annonce;note'];
     TR.slice().sort(function(a, b){ return a.t - b.t; }).forEach(function(t){
       var r = resR(t), d = resD(t), f = function(x, k){ return x == null ? '' : String(x.toFixed(k)).replace('.', ','); };
       l.push([new Date(t.t).toLocaleString('fr-FR'), t.sens > 0 ? 'achat' : 'vente', t.setup || 'Plan', f(t.entree, 2), f(t.stop, 2), f(t.sortie, 2), f(t.lots, 2),
-              f(r, 2), f(d, 0), '"' + String(t.note || '').replace(/"/g, '""') + '"'].join(';'));
+              f(r, 2), f(d, 0), (t.ctx && t.ctx.ana != null) ? String(t.ctx.ana).replace('.', ',') : '', (t.ctx && t.ctx.annonce) ? t.ctx.annonce.nom + ' ' + t.ctx.annonce.m + ' min' : '', '"' + String(t.note || '').replace(/"/g, '""') + '"'].join(';'));
     });
     telecharger('journal-or-' + jourF + '.csv', '﻿' + l.join('\r\n'), 'text/csv;charset=utf-8');
   }
@@ -277,7 +358,7 @@ T.journal = {
   }
 };
 var ti = $('#jr-t'); if (ti && !ti.value) ti.value = maintenantLocal();
-rendre(); setInterval(verrou, 2000);
+rendre(); chargerHist(); setInterval(verrou, 2000);
 window.addEventListener('storage', function(e){ if (e.key === CLE){ TR = charger(); rendre(); } });
 })();
 """
