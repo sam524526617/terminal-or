@@ -63,6 +63,7 @@ import ecran  # poste de travail plein écran : la Vue d'ensemble tient sur un s
 import salle  # salle des marchés : squawk, sentiment de risque, force des actifs, taux, horaires, saisonnalité, heatmap
 import pourquoi  # rubrique « Pourquoi l'or bouge » : l'explication de chaque séance
 import stats  # fonction STAT : statistiques de séance (probabilités de base)
+import graphique  # graphique maison : bougies et tracés enregistrés
 import journal  # fonction JRN : journal des vrais trades, statistiques, verrou de risque
 import eco  # fonction ECO : agenda de la semaine, surprises et réactions de l'or
 import donnees  # fonction DATA : positionnement, volatilité, ratios, corrélations, surprise macro
@@ -7187,7 +7188,7 @@ def bloc_ecrans(data, a, ia, accueil):
                 avant = journal.bloc_journal()
                 contenu = f'<h2 class="jr-sep">Le plan rejoué sur 60 jours</h2>{contenu}'
             if r == "direct":       # hors zone rafraîchie : sinon le graphique est rechargé et tes tracés disparaissent
-                avant = bloc_graphique_direct()
+                avant = graphique.bloc() + bloc_graphique_direct()
             if r == "annonces":
                 apres = (f'<details class="on-plus"><summary>Calendrier en direct (TradingView)</summary>'
                          f'<div class="tv-cal">{cal_tv}</div></details>')
@@ -7252,13 +7253,14 @@ def rendre_html(data, a, brief, ia=None, watch_min=None, site=False):
                f'family=Barlow+Semi+Condensed:wght@400;500;600;700&display=swap" rel="stylesheet">') +
             f'<style>{CSS}{decision.CSS if decision is not None else ""}{fondamental.CSS if fondamental is not None else ""}{onglets.CSS if onglets is not None else ""}{CSS_FIL}{entrainement.CSS}{macro.CSS}{recherche.CSS}.ps-tvlien{{margin-left:auto;font:600 11.5px var(--mono);color:var(--brass);text-decoration:none;border:1px solid var(--brass);padding:3px 8px;white-space:nowrap}}.ps-tvlien:hover{{background:var(--brass);color:#000}}.ps-tvnote{{margin:4px 0 6px;font-size:12px;color:var(--mute)}}.ps-tv .ps-tete{{flex-wrap:wrap;row-gap:6px}}@media (max-width:900px){{.ps-tvlien{{margin-left:0;white-space:normal}}.ps-tv .ps-mini{{flex-basis:100%}}}}.on-3col{{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}}.on-3col h3{{font:700 12px var(--titre);letter-spacing:.14em;text-transform:uppercase;color:var(--brass);margin:0 0 6px}}.on-liens{{list-style:none;margin:0;padding:0}}.on-liens li{{padding:6px 0;border-bottom:1px solid var(--band2);font-size:13.5px}}.on-liens a{{color:var(--ink);text-decoration:none}}.on-liens a:hover{{color:var(--brass)}}@media (max-width:900px){{.on-3col{{grid-template-columns:minmax(0,1fr)}}}}{options.CSS}{labo.CSS if labo is not None else ""}'
             f'.fd-plus summary{{cursor:pointer;font:600 15px var(--cond);padding:10px 0;color:var(--brass)}}'
-            f'{theme.CSS if pro else ""}{poste.CSS if (pro and poste is not None) else ""}{marches.CSS if (pro and marches is not None) else ""}{donnees.CSS if (pro and donnees is not None) else ""}{eco.CSS if (pro and eco is not None) else ""}{direct.CSS if (pro and direct) else ""}{stats.CSS if (pro and stats) else ""}{journal.CSS if (pro and journal) else ""}{analyste.CSS if (pro and analyste) else ""}{pourquoi.CSS if (pro and pourquoi) else ""}{salle.CSS if (pro and salle) else ""}{ecran.CSS if (pro and ecran) else ""}.jr-sep{{margin-top:8px}}</style></head><body>{corps}'
+            f'{theme.CSS if pro else ""}{poste.CSS if (pro and poste is not None) else ""}{marches.CSS if (pro and marches is not None) else ""}{donnees.CSS if (pro and donnees is not None) else ""}{eco.CSS if (pro and eco is not None) else ""}{direct.CSS if (pro and direct) else ""}{stats.CSS if (pro and stats) else ""}{journal.CSS if (pro and journal) else ""}{graphique.CSS if pro else ""}{analyste.CSS if (pro and analyste) else ""}{pourquoi.CSS if (pro and pourquoi) else ""}{salle.CSS if (pro and salle) else ""}{ecran.CSS if (pro and ecran) else ""}.jr-sep{{margin-top:8px}}</style></head><body>{corps}'
             f'<script>{JS.replace("__CFG__", cfg)}</script>'
             f'{"<script>" + decision.JS + "</script>" if decision is not None else ""}'
             f'{"<script>" + onglets.JS + "</script>" if onglets is not None else ""}'
             f'{"<script>" + theme.JS + "</script>" if pro else ""}'
             f'{"<script>" + direct.JS + "</script>" if (pro and direct) else ""}'
             f'{"<script>" + journal.JS + "</script>" if (pro and journal) else ""}'
+            f'{"<script>" + graphique.JS + "</script>" if pro else ""}'
             f'{"<script>" + entrainement.JS + "</script>" if pro else ""}'
             f'{"<script>" + salle.JS + "</script>" if (pro and salle) else ""}'
             f'{"<script>" + ecran.JS + "</script>" if (pro and ecran) else ""}</body></html>')
@@ -7737,6 +7739,9 @@ def generer(demo=False, watch_min=None, site_dir=None):
         site_dir.mkdir(parents=True, exist_ok=True)
         (site_dir / "index.html").write_text(page, encoding="utf-8")
         (site_dir / "brief_claude.txt").write_text(brief, encoding="utf-8")
+        bj = graphique.bougies_json(data.get("intraday"), AJUST)
+        if bj:
+            (site_dir / graphique.FICHIER).write_text(bj, encoding="utf-8")
     if not demo:
         alerte_telephone(a, data["hist"], data)
         sauver_historique(data["hist"], site_dir)
