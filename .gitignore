@@ -1,3 +1,7 @@
 backtest/.donnees/
 resultats/
 __pycache__/
+brief_claude.txt
+terminal_or.html
+terminal_eurusd.html
+.pytest_cache/
