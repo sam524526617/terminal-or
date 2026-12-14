@@ -85,7 +85,7 @@ try:
 except ImportError:
     yf = None
 
-VERSION = "14.3"
+VERSION = "15.0"
 
 # ---------------------------------------------------------------------------
 # CONFIGURATION : tout ce que tu peux ajuster est ici
@@ -4273,7 +4273,7 @@ def analyser(data):
     a["recherche"] = None
     if ACTIF["sym"] == "XAU/USD":
         try:
-            a["recherche"] = recherche.analyser(y, f, a, data.get("cal"), maintenant())
+            a["recherche"] = recherche.analyser(y, f, a, data.get("cal"), maintenant(), data.get("hist"))
             for e_ in a["recherche"]["erreurs"]:
                 noter("Analyse fondamentale", False, e_)
         except Exception as e:
@@ -7683,10 +7683,27 @@ def alertes_a_envoyer(a, data, maintenant_):
                             ["arrow_up" if haut_ else "arrow_down"]))
     except Exception:
         pass
+    # Analyse fondamentale : bascule nette du verdict, et lecture de chaque chiffre fort dès sa publication
+    R_ = a.get("recherche")
+    if R_ and R_.get("bascule"):
+        b_ = R_["bascule"]
+        raisons = "; ".join(f"{x['titre']} ({re.sub('<[^>]+>', '', str(x['sous']))})" for x in (R_["pour"] if R_["score"] > 0 else R_["contre"])[:3])
+        out.append((f"ana|{b_['vers']}|{maintenant_:%Y%m%d%H}", f"Fondamental : {b_['de']} → {b_['vers']}",
+                    f"Le verdict fondamental passe à {b_['vers'].lower()} ({R_['score']:+.0f} / 100, conviction {R_['conviction']:.0f} %). "
+                    f"Moteurs : {raisons}. Horizon jours à semaines : c'est le décor, la technique décide du moment.", 4, ["bar_chart"]))
+    for e in data.get("cal") or []:
+        if e.get("impact") != "High" or not e.get("reel") or not (maintenant_ - timedelta(minutes=90) <= e["date"] <= maintenant_):
+            continue
+        lp_ = recherche.lecture_publication(e)
+        if lp_:
+            out.append((f"pub|{e['titre']}|{e['date'].isoformat()}", lp_[0], lp_[1], 4,
+                        ["chart_with_upwards_trend" if lp_[2] > 0 else "chart_with_downwards_trend" if lp_[2] < 0 else "scales"]))
     # Briefing du matin : une fois par jour de marché, au premier passage après 7 h 30
     if maintenant_.weekday() < 5 and (7, 30) <= (maintenant_.hour, maintenant_.minute) < (10, 0):
         lignes = [f"Or {nb(dz.get('px'), 2)}. Plan : {'ACHAT' if dz.get('verdict', 0) > 0 else 'VENTE' if dz.get('verdict', 0) < 0 else 'RIEN'}."]
         lignes += [x for x in (dz.get("debloque") or [])[:2]]
+        if a.get("recherche"):
+            lignes.append(f"Fondamental : {a['recherche']['label'].lower()} ({a['recherche']['score']:+.0f} / 100).")
         note_ = ((a.get("ia") or {}).get("json") or {})
         if note_.get("titre"):
             lignes.append("Analyste : " + note_["titre"])

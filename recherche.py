@@ -1097,7 +1097,299 @@ def agenda_scenarios(cal, now):
     return out[:8]
 
 
-def analyser(y, f, a, cal, now):
+# ---------------------------------------------------------------------------
+# APPRENTISSAGE : chaque analyse de marché rejouée jour par jour sur l'historique
+# ---------------------------------------------------------------------------
+# Les mêmes formules que les analyses en direct sont recalculées pour chaque séance des deux dernières années, puis
+# comparées à ce que l'or a fait ensuite (5 et 20 séances). Une analyse qui a eu un vrai pouvoir prédictif voit son poids
+# augmenter (jusqu'à ×1,6), une analyse qui s'est trompée le voit baisser (jusqu'à ×0,4). Le sens d'une analyse n'est
+# jamais inversé : un signal contrarien est seulement signalé. Les données FRED sont décalées d'un jour (publication).
+
+CONF_HIST = {   # titre -> (thème, confiance de base) : même pondération que les analyses en direct
+    "Taux réel 10 ans": ("fed", 0.9), "Taux 2 ans et anticipations": ("fed", 0.75), "Forme de la courbe des taux": ("fed", 0.6),
+    "Prime de terme et dette US": ("fed", 0.45), "D'où vient le mouvement du 10 ans": ("fed", 0.4),
+    "Inflation anticipée par les marchés": ("inflation", 0.55), "Pétrole et inflation importée": ("inflation", 0.35),
+    "Dollar index (DXY)": ("dollar", 0.85), "Yen et portage": ("dollar", 0.4), "Yuan et demande chinoise": ("dollar", 0.3),
+    "L'or dans les autres devises": ("dollar", 0.5), "Peur sur les marchés (VIX, MOVE)": ("risque", 0.5),
+    "Crédit d'entreprise": ("risque", 0.5), "Actions et appétit pour le risque": ("risque", 0.35),
+    "Flux de tendance (fonds systématiques)": ("flux", 0.3), "Mines d'or contre métal": ("inter", 0.4), "Argent et cuivre": ("inter", 0.35),
+}
+
+
+def _aligne(y, f):
+    g = propre(y.get("or"))
+    if g is None or len(g) < 150:
+        return None, None, None
+    g = g.copy()
+    g.index = g.index.normalize()
+    g = g[~g.index.duplicated(keep="last")]
+    idx = g.index
+
+    def Y(k):
+        s = propre(y.get(k))
+        if s is None:
+            return None
+        s = s.copy()
+        s.index = s.index.normalize()
+        s = s[~s.index.duplicated(keep="last")]
+        return s.reindex(s.index.union(idx)).ffill(limit=5).reindex(idx)
+
+    def F(k):     # FRED : valeur connue le lendemain de sa date
+        s = propre(f.get(k))
+        if s is None:
+            return None
+        s = s.copy()
+        s.index = s.index.normalize() + pd.Timedelta(days=1)
+        s = s[~s.index.duplicated(keep="last")]
+        return s.reindex(s.index.union(idx)).ffill(limit=10).reindex(idx)
+    return g, Y, F
+
+
+def signaux_historiques(y, f):
+    g, Y, F = _aligne(y, f)
+    if g is None:
+        return None, None
+    d = lambda s, n=20: s - s.shift(n)
+    p = lambda s, n=20: (s / s.shift(n) - 1) * 100
+    S = {}
+    reel, us2, us10, be10, prime = F("reel10"), F("us2"), Y("us10"), F("be10"), F("prime_terme")
+    if reel is not None:
+        S["Taux réel 10 ans"] = -(d(reel) * 100 / 15).clip(-2, 2)
+    if us2 is not None:
+        S["Taux 2 ans et anticipations"] = -(d(us2) * 100 / 15).clip(-2, 2)
+    if us2 is not None and us10 is not None:
+        d2, d10 = d(us2) * 100, d(us10) * 100
+        dp = d10 - d2
+        bas, haut = (d2 <= 0) & (d10 <= 0), (d2 >= 0) & (d10 >= 0)
+        v = np.select([(d2.abs() < 6) & (d10.abs() < 6), bas & (dp > 0), bas, haut & (dp > 0), haut, d2 < 0],
+                      [0.0, 1.2, 0.6, 0.2, -1.2, 0.3], default=-0.3)
+        S["Forme de la courbe des taux"] = pd.Series(v, index=g.index).where(d2.notna() & d10.notna())
+    if prime is not None:
+        S["Prime de terme et dette US"] = (d(prime) * 100 / 15).clip(-1.2, 1.2)
+    if reel is not None and be10 is not None:
+        S["D'où vient le mouvement du 10 ans"] = ((d(be10) - d(reel)) * 100 / 25).clip(-1.2, 1.2)
+    if be10 is not None:
+        S["Inflation anticipée par les marchés"] = (d(be10) * 100 / 10).clip(-1.5, 1.5)
+    for k, titre, fn in (("brent", "Pétrole et inflation importée", lambda s: (p(s) / 12).clip(-1, 1) * 0.5),
+                         ("dxy", "Dollar index (DXY)", lambda s: -(p(s) / 1.5).clip(-2, 2)),
+                         ("usdjpy", "Yen et portage", lambda s: -(p(s) / 3).clip(-1, 1)),
+                         ("usdcny", "Yuan et demande chinoise",
+                          lambda s: (p(s).clip(0, 1) * 0.4).where(p(s) >= 0, (p(s).abs() * 0.2).clip(upper=0.2)))):
+        s = Y(k)
+        if s is not None:
+            S[titre] = fn(s)
+    autres = []
+    for k, op in (("eurusd", "div"), ("usdjpy", "mul"), ("usdcny", "mul"), ("usdinr", "mul")):
+        s = Y(k)
+        if s is not None:
+            autres.append(p(g / s if op == "div" else g * s))
+    if autres:
+        S["L'or dans les autres devises"] = (pd.concat(autres, axis=1).mean(axis=1) / 3).clip(-1.2, 1.2)
+    vix = Y("vix")
+    if vix is not None:
+        g5 = p(g, 5)
+        v = np.select([(vix >= 30) & (g5 < -1.5), (vix >= 22) | (d(vix, 5) > 4), vix < 14], [-0.6, 0.7, -0.2], default=0.0)
+        S["Peur sur les marchés (VIX, MOVE)"] = pd.Series(v, index=g.index).where(vix.notna())
+    hy = F("hy")
+    if hy is not None:
+        S["Crédit d'entreprise"] = (d(hy) * 100 / 40).clip(-0.5, 1.2)
+    spx = Y("spx")
+    if spx is not None:
+        dd = (spx / spx.rolling(252, min_periods=60).max() - 1) * 100
+        v = np.select([dd < -10, dd < -5, p(spx) > 4], [0.6, 0.3, -0.2], default=0.0)
+        S["Actions et appétit pour le risque"] = pd.Series(v, index=g.index).where(dd.notna())
+    S["Flux de tendance (fonds systématiques)"] = (p(g, 60) / 8).clip(-1, 1) * 0.5
+    gdx = Y("gdx")
+    if gdx is not None:
+        S["Mines d'or contre métal"] = ((p(gdx) - p(g)) / 6).clip(-1, 1) * 0.6
+    ag = Y("argent")
+    if ag is not None:
+        cr, gc = p(g / ag), p(g)
+        v = np.select([(cr < -3) & (gc > 0), (cr > 3) & (gc > 0)], [0.4, -0.3], default=0.0)
+        S["Argent et cuivre"] = pd.Series(v, index=g.index).where(cr.notna())
+    return pd.DataFrame(S), g
+
+
+def _stats(s, fwd, n_horizon):
+    df = pd.concat([s, fwd], axis=1, keys=["s", "r"]).dropna()
+    if len(df) < 60:
+        return None
+    act = df[df["s"].abs() >= 0.25]
+    hit = float((np.sign(act["s"]) == np.sign(act["r"])).mean() * 100) if len(act) >= 20 else None
+    ic = float(df["s"].rank().corr(df["r"].rank())) if df["s"].std() > 0 else 0.0
+    n_eff = max(3.0, len(df) / n_horizon)
+    t = ic * math.sqrt(max(1.0, n_eff - 2)) / math.sqrt(max(1e-6, 1 - ic * ic))
+    return {"n": len(df), "actifs": len(act), "hit": hit, "ic": ic, "t": t}
+
+
+def valider(y, f):
+    S, g = signaux_historiques(y, f)
+    if S is None or S.empty:
+        return None
+    fwd5, fwd20 = (g.shift(-5) / g - 1) * 100, (g.shift(-20) / g - 1) * 100
+    base_hausse = float((fwd20.dropna() > 0).mean() * 100) if fwd20.notna().sum() else None
+    res = {}
+    for col in S:
+        s5, s20 = _stats(S[col], fwd5, 5), _stats(S[col], fwd20, 20)
+        if not s20:
+            continue
+        t, ic = s20["t"], s20["ic"]
+        # rétrécissement : rien sous |t| = 1, plein effet à |t| = 2 ; borné entre ×0,4 et ×1,6
+        mult = 1 + clip(ic * 3, -0.6, 0.6) * clip(abs(t) - 1, 0, 1)
+        res[col] = {"hit5": s5["hit"] if s5 else None, "hit20": s20["hit"], "ic": ic, "t": t, "n": s20["n"],
+                    "actifs": s20["actifs"], "mult": mult}
+    # score composite rejoué (partie marché du verdict), avec les poids de base
+    num = den = 0
+    for col in S:
+        th, c = CONF_HIST.get(col, ("inter", 0.3))
+        w = c * dict((k, p_) for k, _, p_ in THEMES).get(th, 1)
+        num = num + S[col].fillna(0) * w
+        den = den + S[col].notna() * w
+    comp = (num / den.replace(0, np.nan) * 50).dropna()
+    st = _stats(comp / 50, fwd20, 20)
+    df = pd.concat([comp, fwd20], axis=1, keys=["c", "r"]).dropna()
+    fav, dfv = df[df["c"] >= 10], df[df["c"] <= -10]
+    compo = None
+    if st and len(df) >= 60:
+        compo = {"hit": float((np.sign(df.loc[df["c"].abs() >= 10, "c"]) == np.sign(df.loc[df["c"].abs() >= 10, "r"])).mean() * 100)
+                 if (df["c"].abs() >= 10).sum() >= 20 else None,
+                 "ic": st["ic"], "n": len(df), "moy_fav": float(fav["r"].mean()) if len(fav) >= 10 else None,
+                 "moy_def": float(dfv["r"].mean()) if len(dfv) >= 10 else None, "moy_tout": float(df["r"].mean()),
+                 "base_hausse": base_hausse, "debut": df.index[0], "fin": df.index[-1]}
+    return {"analyses": res, "composite": compo, "serie": comp}
+
+
+# ---------------------------------------------------------------------------
+# MÉMOIRE : le verdict est enregistré à chaque mise à jour, puis jugé sur ce que l'or a fait ensuite
+# ---------------------------------------------------------------------------
+
+def libelle(score):
+    if score >= 30:
+        return "HAUSSIER", "up"
+    if score >= 10:
+        return "PLUTÔT HAUSSIER", "up"
+    if score <= -30:
+        return "BAISSIER", "down"
+    if score <= -10:
+        return "PLUTÔT BAISSIER", "down"
+    return "NEUTRE", "flat"
+
+
+def memoriser(hist, R, now):
+    """Ajoute le verdict à l'historique (un point par heure au plus) et détecte une bascule nette de verdict."""
+    if hist is None or not R:
+        return
+    pts = hist.setdefault("ana", [])
+    t = now.isoformat(timespec="minutes")
+    if not pts or (pd.Timestamp(t) - pd.Timestamp(pts[-1][0])).total_seconds() >= 55 * 60:
+        pts.append([t, round(R["score"], 1), round(R["px"], 2) if R.get("px") else None])
+    hist["ana"] = pts[-4000:]
+    sc = R["score"]
+    nouveau = libelle(sc)[0]
+    stocke = hist.get("ana_verdict")
+    R["bascule"] = None
+    # hystérésis : on ne change de verdict que si le score est à 3 points au moins d'un seuil
+    net = libelle(sc - 3)[0] == nouveau == libelle(sc + 3)[0]
+    if stocke is None:
+        hist["ana_verdict"] = {"label": nouveau, "t": t, "score": round(sc, 1)}
+    elif nouveau != stocke["label"] and net:
+        R["bascule"] = {"de": stocke["label"], "vers": nouveau, "score": sc, "depuis": stocke.get("t")}
+        hist["ana_verdict"] = {"label": nouveau, "t": t, "score": round(sc, 1)}
+    R["memoire"] = bilan_memoire(hist["ana"], now)
+
+
+def bilan_memoire(pts, now, jours=5):
+    if not pts:
+        return None
+    df = pd.DataFrame(pts, columns=["t", "s", "px"])
+    df["t"] = pd.to_datetime(df["t"], utc=True, errors="coerce")
+    df = df.dropna(subset=["t"]).sort_values("t")
+    if df.empty:
+        return None
+    juges, ok = 0, 0
+    ts, px = df["t"].to_numpy(), df["px"].to_numpy(dtype=float)
+    for i in range(len(df)):
+        if abs(df["s"].iat[i]) < 10 or not np.isfinite(px[i]):
+            continue
+        cible = ts[i] + np.timedelta64(jours, "D")
+        j = np.searchsorted(ts, cible)
+        if j >= len(df) or (ts[j] - cible) > np.timedelta64(2, "D") or not np.isfinite(px[j]):
+            continue
+        juges += 1
+        ok += int(np.sign(df["s"].iat[i]) == np.sign(px[j] - px[i]))
+    duree = (df["t"].iat[-1] - df["t"].iat[0]).total_seconds() / 86400
+    return {"n": len(df), "jours": duree, "juges": juges, "ok": ok, "df": df.tail(24 * 60)}
+
+
+def svg_memoire(df, w=760, h=200):
+    if df is None or len(df) < 3:
+        return ""
+    t0, t1 = df["t"].iat[0].timestamp(), df["t"].iat[-1].timestamp()
+    dt = (t1 - t0) or 1
+    x = lambda t: 40 + (t.timestamp() - t0) / dt * (w - 80)
+    hs = h * 0.42                       # bande du score (bas)
+    y0 = h - 18 - hs / 2
+    barres = "".join(f'<rect x="{x(t) - 1:.1f}" y="{min(y0, y0 - s / 100 * hs / 2):.1f}" width="2" height="{abs(s) / 100 * hs / 2:.1f}" '
+                     f'fill="{"var(--up)" if s > 0 else "var(--down)"}"/>' for t, s in zip(df["t"], df["s"]))
+    pxs = df.dropna(subset=["px"])
+    ligne = ""
+    if len(pxs) >= 2:
+        lo, hi = float(pxs["px"].min()), float(pxs["px"].max())
+        r = (hi - lo) or 1
+        pts = " ".join(f"{x(t):.1f},{10 + (hi - v) / r * (h * 0.42):.1f}" for t, v in zip(pxs["t"], pxs["px"]))
+        ligne = (f'<polyline points="{pts}" fill="none" stroke="var(--brass)" stroke-width="1.5"/>'
+                 f'<text x="4" y="16" class="rf-ax">{fr(hi, 0)}</text><text x="4" y="{10 + h * 0.42:.0f}" class="rf-ax">{fr(lo, 0)}</text>')
+    return (f'<svg class="rf-mem" viewBox="0 0 {w} {h}" role="img" aria-label="Verdict fondamental et prix de l\'or">'
+            f'<line x1="40" x2="{w - 40}" y1="{y0:.1f}" y2="{y0:.1f}" stroke="#3a3f4a"/>{ligne}{barres}'
+            f'<text x="4" y="{y0 + 4:.0f}" class="rf-ax">0</text>'
+            f'<text x="40" y="{h - 2}" class="rf-ax">{df["t"].iat[0]:%d/%m}</text>'
+            f'<text x="{w - 40}" y="{h - 2}" class="rf-ax" text-anchor="end">{df["t"].iat[-1]:%d/%m %H:%M}</text></svg>')
+
+
+# ---------------------------------------------------------------------------
+# LECTURE D'UN CHIFFRE QUI VIENT DE SORTIR (alerte téléphone)
+# ---------------------------------------------------------------------------
+
+def _nombre(txt):
+    import re
+    m = re.match(r"^\s*[<>]?\s*(-?\d+(?:[.,]\d+)?)\s*([KMBT%]?)", str(txt or ""))
+    if not m:
+        return None
+    return float(m.group(1).replace(",", ".")) * {"K": 1e3, "M": 1e6, "B": 1e9, "T": 1e12}.get(m.group(2), 1)
+
+
+def lecture_publication(e):
+    """Pour une annonce publiée : (titre, message) avec la réaction attendue de l'or, ou None."""
+    import re
+    reel, prev = _nombre(e.get("reel")), _nombre(e.get("prevision"))
+    if reel is None or prev is None:
+        return None
+    t = e.get("titre", "")
+    if reel == prev:
+        sens_or, lect = 0, "conforme aux attentes : réaction limitée, le marché revient à ses moteurs"
+    else:
+        au_dessus = reel > prev
+        inverse = bool(re.search(r"Unemployment Rate|Claims", t, re.I))
+        sens_or = (1 if au_dessus else -1) if inverse else (-1 if au_dessus else 1)
+        if re.search(r"Federal Funds|Rate Decision|Interest Rate", t, re.I):
+            quoi = "taux de la Fed plus " + ("haut" if au_dessus else "bas")
+        elif re.search(r"CPI|PCE|PPI|Price|Inflation", t, re.I):
+            quoi = "inflation plus " + ("forte" if au_dessus else "faible")
+        elif inverse:
+            quoi = "économie plus " + ("faible" if au_dessus else "solide")
+        else:
+            quoi = "économie plus " + ("solide" if au_dessus else "faible")
+        lect = (f"{quoi} que prévu : " + ("dollar et taux en baisse, lecture favorable à l'or" if sens_or > 0 else
+                                          "dollar et taux en hausse, lecture défavorable à l'or"))
+    fleche = "▲" if sens_or > 0 else "▼" if sens_or < 0 else "="
+    titre = f"{t} : {e.get('reel')} (prévu {e.get('prevision')}) {fleche} or"
+    msg = (f"{t} publié à {e.get('reel')}, contre {e.get('prevision')} prévu (précédent {e.get('precedent') or 'n.d.'}). "
+           f"Lecture : {lect}. Attention aux premières minutes : le premier mouvement est souvent repris. "
+           f"Ce n'est pas un signal d'entrée, vérifie ton plan.")
+    return titre, msg, sens_or
+
+
+def analyser(y, f, a, cal, now, hist=None):
     """Toutes les analyses et la synthèse. `a` : dictionnaire d'analyse du terminal (Fed, COT, ETF, régime…)."""
     px = der(y.get("or"))
     b_reel, _ = beta(y.get("or"), f.get("reel10"), "pb", 120)
@@ -1114,6 +1406,17 @@ def analyser(y, f, a, cal, now):
                 an.append(r)
         except Exception as e:
             erreurs.append(f"{fn.__name__}: {str(e)[:60]}")
+    V = None
+    try:
+        V = valider(y, f)
+    except Exception as e:
+        erreurs.append(f"validation: {str(e)[:60]}")
+    if V:       # poids appris : la confiance de chaque analyse testée est ajustée à son pouvoir prédictif mesuré
+        for x in an:
+            v = V["analyses"].get(x["titre"])
+            if v:
+                x["valid"], x["conf_base"] = v, x["conf"]
+                x["conf"] = min(1.0, x["conf"] * v["mult"])
     themes = []
     for k, nom, w in THEMES:
         xs = [x for x in an if x["theme"] == k]
@@ -1155,11 +1458,20 @@ def analyser(y, f, a, cal, now):
         ph.append("Principales pressions : " + ", ".join(f"{x['titre'].lower()} ({esc(x['sous'])})" for x in contre[:3]) + ".")
     if q:
         ph.append(f"Régime macro : <b>{q['nom'].lower()}</b>.")
+    cp = (V or {}).get("composite")
+    if cp and cp.get("hit") is not None:
+        ph.append(f"Rejouée sur deux ans, la partie marché de cette lecture a vu juste <b>{cp['hit']:.0f} %</b> du temps à 20 séances "
+                  f"(l'or a monté {cp['base_hausse']:.0f} % du temps sur la période) ; les poids sont ajustés en conséquence.")
     ph.append("Horizon : quelques jours à quelques semaines. Le décor, pas le point d'entrée : la technique décide du moment.")
-    return {"analyses": an, "themes": themes, "score": score, "label": label, "ton": ton, "conviction": conviction, "accord": accord,
+    R = {"analyses": an, "themes": themes, "score": score, "label": label, "ton": ton, "conviction": conviction, "accord": accord,
             "sens": sens, "quadrant": q, "contra": contra, "pour": pour, "contre": contre, "synthese": " ".join(ph),
             "scenarios": scenarios(y, f, an, score, sens), "agenda": agenda_scenarios(cal, now), "now": now, "px": px,
-            "erreurs": erreurs}
+            "erreurs": erreurs, "valid": V}
+    try:
+        memoriser(hist, R, now)
+    except Exception as e:
+        erreurs.append(f"mémoire: {str(e)[:60]}")
+    return R
 
 
 def resume_texte(R):
@@ -1196,6 +1508,18 @@ def barre(score, w=100):
     return f'<span class="rf-bar"><i class="{cl}" style="left:{g:.1f}%;width:{l:.1f}%"></i></span>'
 
 
+def ligne_valid(x):
+    v = x.get("valid")
+    if not v:
+        return ""
+    h = f"juste {v['hit20']:.0f} % à 20 séances" if v.get("hit20") is not None else "trop peu de signaux nets"
+    m = v["mult"]
+    effet = ("poids renforcé" if m > 1.05 else "poids réduit" if m < 0.95 else "poids inchangé")
+    cl = "up" if m > 1.05 else "down" if m < 0.95 else ""
+    return (f'<div class="rf-vd" title="Formule rejouée chaque jour sur deux ans et comparée à ce que l\'or a fait ensuite">'
+            f'<span>Testé sur 2 ans : {h} · corrélation {fr(v["ic"], 2, True)}</span><b class="{cl}">{effet} ×{fr(m, 2)}</b></div>')
+
+
 def carte_analyse(x):
     cl, lib = pastille(x["s"])
     pts = round(x["conf"] * 4)
@@ -1211,7 +1535,7 @@ def carte_analyse(x):
     return (f'<article class="rf-a {cl}"><header><h4>{esc(x["titre"])}</h4><span class="rf-p">{lib}</span></header>'
             f'<div class="rf-v"><div><b>{x["tete"]}</b><small>{x["sous"]}</small></div>{spark(x["serie"], 120, 30) if x.get("serie") is not None else ""}</div>'
             f'{f"<dl>{ch}</dl>" if ch else ""}<p>{x["texte"]}</p>'
-            f'<footer><span>{dtxt}</span><span class="rf-cf" title="Confiance dans ce signal">fiabilité {conf}</span></footer></article>')
+            f'{ligne_valid(x)}<footer><span>{dtxt}</span><span class="rf-cf" title="Confiance dans ce signal">fiabilité {conf}</span></footer></article>')
 
 
 def bloc(R):
@@ -1278,6 +1602,49 @@ def bloc(R):
         ag = (f'<section class="rf-box"><h3>Annonces à fort impact des 7 prochains jours</h3><div class="mc-tab-w"><table class="mc-tab rf-ag">'
               f'<thead><tr><th>Quand (Paris)</th><th>Annonce</th><th>Chiffre au-dessus de la prévision</th><th>Chiffre en dessous</th></tr></thead>'
               f'<tbody>{ag}</tbody></table></div></section>')
+    # apprentissage
+    appr = ""
+    V = R.get("valid")
+    if V and V.get("analyses"):
+        cp = V.get("composite") or {}
+        lig = ""
+        for titre, v in sorted(V["analyses"].items(), key=lambda kv: -kv[1]["ic"]):
+            m = v["mult"]
+            cl = "mc-pos" if m > 1.05 else "mc-neg" if m < 0.95 else ""
+            lig += (f'<tr><td>{esc(titre)}</td><td>{fr(v["hit5"], 0, unite=" %") if v.get("hit5") is not None else "—"}</td>'
+                    f'<td>{fr(v["hit20"], 0, unite=" %") if v.get("hit20") is not None else "—"}</td><td>{fr(v["ic"], 2, True)}</td>'
+                    f'<td>{v["actifs"]}</td><td class="{cl}">×{fr(m, 2)}</td></tr>')
+        intro = ""
+        if cp:
+            intro = (f'<div class="rf-kp"><div><span class="k">Verdict rejoué juste</span><b>{fr(cp.get("hit"), 0, unite=" %") if cp.get("hit") is not None else "—"}</b>'
+                     f'<small>à 20 séances, quand il était net</small></div>'
+                     f'<div><span class="k">L\'or a monté</span><b>{fr(cp.get("base_hausse"), 0, unite=" %")}</b><small>du temps sur la période (référence)</small></div>'
+                     f'<div><span class="k">Or 20 j quand favorable</span><b>{fr(cp.get("moy_fav"), 1, True, " %") if cp.get("moy_fav") is not None else "—"}</b>'
+                     f'<small>en moyenne</small></div><div><span class="k">Or 20 j quand défavorable</span>'
+                     f'<b>{fr(cp.get("moy_def"), 1, True, " %") if cp.get("moy_def") is not None else "—"}</b><small>en moyenne (tout : {fr(cp.get("moy_tout"), 1, True, " %")})</small></div></div>'
+                     f'<p class="rf-n">Période testée : du {cp["debut"]:%d/%m/%Y} au {cp["fin"]:%d/%m/%Y}, {cp["n"]} séances. Pour être utile, le verdict doit faire '
+                     f'nettement mieux que la référence. Deux ans, c\'est peu : ces chiffres guident les poids, ils ne garantissent rien.</p>')
+        appr = (f'<section class="rf-box"><h3>Ce que l\'historique apprend au terminal</h3>{intro}'
+                f'<p class="rf-n">Chaque analyse de marché est rejouée séance par séance sur deux ans avec la même formule, puis comparée à ce que '
+                f'l\'or a fait 5 et 20 séances plus tard. Son poids dans le verdict est ajusté selon son pouvoir prédictif mesuré (×0,4 à ×1,6). '
+                f'Les données macro mensuelles, le positionnement et l\'actualité ne sont pas rejoués (dates de publication incertaines).</p>'
+                f'<div class="mc-tab-w"><table class="mc-tab"><thead><tr><th>Analyse</th><th>Juste à 5 j</th><th>Juste à 20 j</th>'
+                f'<th>Corrélation 20 j</th><th>Signaux nets</th><th>Poids appliqué</th></tr></thead><tbody>{lig}</tbody></table></div></section>')
+    mem = ""
+    M = R.get("memoire")
+    if M:
+        if M["juges"] >= 20:
+            tr = (f'Sur <b>{M["juges"]}</b> verdicts nets déjà jugés, <b>{M["ok"] / M["juges"] * 100:.0f} %</b> ont vu juste sur la direction '
+                  f'de l\'or 5 jours plus tard.')
+        else:
+            tr = (f'Mémoire en cours de constitution : {M["n"]} relevés sur {M["jours"]:.0f} jour{"s" if M["jours"] >= 2 else ""}. '
+                  f'Le bilan s\'affichera après une vingtaine de verdicts nets jugés à 5 jours ({M["juges"]} pour l\'instant).')
+        bs = R.get("bascule")
+        bs_txt = (f'<p class="rf-bs">Bascule : <b>{esc(bs["de"])} → {esc(bs["vers"])}</b> ({fr(bs["score"], 0, True)}). '
+                  f'Une alerte part sur le téléphone.</p>' if bs else "")
+        mem = (f'<section class="rf-box"><h3>Mémoire du verdict</h3><p class="rf-n">Le verdict est enregistré à chaque mise à jour '
+               f'(un point par heure) puis jugé sur ce que l\'or a fait ensuite. Barres : score fondamental ; ligne dorée : prix de l\'or.</p>'
+               f'{svg_memoire(M.get("df"))}<p>{tr}</p>{bs_txt}</section>')
     # analyses par thème
     corps = ""
     for t in R["themes"]:
@@ -1289,7 +1656,7 @@ def bloc(R):
             f'FRED (Fed de Saint-Louis), Yahoo Finance, CFTC, SPDR, CME, Trésor américain, ForexFactory, presse. Signal de −2 à +2 par analyse, '
             f'pondéré par sa fiabilité ; score de thème de −100 à +100. C\'est une lecture du contexte, pas un conseil d\'investissement.</p>')
     return (f'<div class="mc rf">{tete}{hero}<div class="rf-ths">{th}</div>{pc_}{ct}{scn}'
-            f'<div class="rf-2">{sens}{ag}</div>{corps}{pied}</div>')
+            f'<div class="rf-2">{sens}{ag}</div>{mem}{appr}{corps}{pied}</div>')
 
 
 CSS = """
@@ -1350,6 +1717,14 @@ CSS = """
 .rf-a p{margin:0;font-size:13px;line-height:1.55;color:#cfd3da}
 .rf-a footer{display:flex;justify-content:space-between;gap:8px;margin-top:auto;font:500 10px var(--mono);color:var(--mute)}
 .rf-ag th,.rf-ag td{text-align:left!important;vertical-align:top}
+.rf-vd{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:5px 8px;background:#0e1117;border:1px dashed #2a2e36;font:500 10.5px var(--mono);color:var(--steel)}
+.rf-vd b{font-weight:700;color:var(--steel)} .rf-vd b.up{color:var(--up)} .rf-vd b.down{color:var(--down)}
+.rf-kp{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0 0 10px}
+.rf-kp>div{border:1px solid var(--line);padding:8px 10px;background:#0d0f13;display:flex;flex-direction:column;gap:2px}
+.rf-kp b{font:700 20px var(--mono)} .rf-kp small{font:500 10.5px var(--mono);color:var(--mute)}
+.rf-mem{width:100%;height:auto;display:block;margin:4px 0 8px} .rf-ax{font:500 10px var(--mono);fill:var(--mute)}
+.rf-bs{color:var(--brass)}
+@media (max-width:900px){.rf-kp{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .rf-cf i{display:inline-block;width:6px;height:6px;margin-left:2px;border-radius:50%;background:#2a2e36} .rf-cf i.on{background:var(--brass)}
 @media (max-width:900px){.rf-hero,.rf-2,.rf-scs{grid-template-columns:minmax(0,1fr)}.rf-ths{grid-template-columns:repeat(2,minmax(0,1fr))}
   .rf-g{grid-template-columns:minmax(0,1fr)}.rf-sec h3{grid-template-columns:1fr auto}.rf-sec h3 .rf-bar{grid-column:1/-1}.rf-sec h3{justify-content:stretch}}
