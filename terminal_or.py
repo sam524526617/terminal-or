@@ -6696,7 +6696,12 @@ def bloc_graphique_direct():
         f"Graphique {ACTIF['sym']} en direct (TradingView)", "height:100%;width:100%")
     return (f'<section class="ps-carte ps-tv" aria-label="Graphique en direct"><div class="ps-tete"><span class="k">'
             f'{esc(ACTIF["sym"])} en direct</span><span class="ps-mini">{esc(TV_OR)} · TradingView · le prix de ton broker '
-            f'peut différer de quelques centimes</span></div><div class="ps-tvbox">{chart}</div></section>')
+            f'peut différer de quelques centimes</span>'
+            f'<a class="ps-tvlien" href="https://www.tradingview.com/chart/?symbol={esc(TV_OR)}" target="_blank" rel="noopener" '
+            f'title="Sur le site TradingView, connecté à ton compte, tes tracés sont enregistrés et synchronisés">'
+            f'Ouvrir sur TradingView pour garder tes tracés ↗</a></div>'
+            f'<p class="ps-tvnote">Les tracés faits ici ne sont pas enregistrés : ce graphique intégré n\'est pas relié à ton compte TradingView. '
+            f'Pour tes analyses, utilise le bouton ci-dessus.</p><div class="ps-tvbox">{chart}</div></section>')
 
 
 CSS_FIL = """
@@ -7062,6 +7067,8 @@ def bloc_ecrans(data, a, ia, accueil):
             if r == "suivi" and journal is not None and not vide:      # saisie des vrais trades, jamais effacée par le robot
                 avant = journal.bloc_journal()
                 contenu = f'<h2 class="jr-sep">Le plan rejoué sur 60 jours</h2>{contenu}'
+            if r == "direct":       # hors zone rafraîchie : sinon le graphique est rechargé et tes tracés disparaissent
+                avant = bloc_graphique_direct()
             if r == "annonces":
                 apres = (f'<details class="on-plus"><summary>Calendrier en direct (TradingView)</summary>'
                          f'<div class="tv-cal">{cal_tv}</div></details>')
@@ -7105,7 +7112,7 @@ def rendre_html(data, a, brief, ia=None, watch_min=None, site=False):
     if not accueil:   # mode dégradé (bougies intraday indisponibles) : marchés, explications et chiffres clés
         accueil = ('<p class="ps-avert">Bougies de l\'or indisponibles : la décision du plan et les niveaux sont en pause jusqu\'au prochain passage.</p>'
                    + salle.bloc_salle(data, a, AJUST, maintenant()) + pq_html)
-    a["_complements"] = {"graph_direct": (decision.bloc_graphique(a["decision"]) if dz_ok else "") + bloc_graphique_direct(),
+    a["_complements"] = {"graph_direct": (decision.bloc_graphique(a["decision"]) if dz_ok else ""),
                          "chiffres": f'<div class="ps-titre">Chiffres clés</div>{bloc_strip(a, y, f)}',
                          "salle": salle.bloc_risque_force(data, a), "pourquoi": pq_html}
     haut = f'{bloc_barre(a)}{bloc_reglages()}{bloc_fil_annonce(data, maintenant())}{bloc_ecrans(data, a, ia, accueil)}'
@@ -7124,7 +7131,7 @@ def rendre_html(data, a, brief, ia=None, watch_min=None, site=False):
             + (theme.POLICES if pro else
                f'<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&'
                f'family=Barlow+Semi+Condensed:wght@400;500;600;700&display=swap" rel="stylesheet">') +
-            f'<style>{CSS}{decision.CSS if decision is not None else ""}{fondamental.CSS if fondamental is not None else ""}{onglets.CSS if onglets is not None else ""}{CSS_FIL}{entrainement.CSS}{macro.CSS}{recherche.CSS}.on-3col{{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}}.on-3col h3{{font:700 12px var(--titre);letter-spacing:.14em;text-transform:uppercase;color:var(--brass);margin:0 0 6px}}.on-liens{{list-style:none;margin:0;padding:0}}.on-liens li{{padding:6px 0;border-bottom:1px solid var(--band2);font-size:13.5px}}.on-liens a{{color:var(--ink);text-decoration:none}}.on-liens a:hover{{color:var(--brass)}}@media (max-width:900px){{.on-3col{{grid-template-columns:minmax(0,1fr)}}}}{options.CSS}{labo.CSS if labo is not None else ""}'
+            f'<style>{CSS}{decision.CSS if decision is not None else ""}{fondamental.CSS if fondamental is not None else ""}{onglets.CSS if onglets is not None else ""}{CSS_FIL}{entrainement.CSS}{macro.CSS}{recherche.CSS}.ps-tvlien{{margin-left:auto;font:600 11.5px var(--mono);color:var(--brass);text-decoration:none;border:1px solid var(--brass);padding:3px 8px;white-space:nowrap}}.ps-tvlien:hover{{background:var(--brass);color:#000}}.ps-tvnote{{margin:4px 0 6px;font-size:12px;color:var(--mute)}}.ps-tv .ps-tete{{flex-wrap:wrap;row-gap:6px}}@media (max-width:900px){{.ps-tvlien{{margin-left:0;white-space:normal}}.ps-tv .ps-mini{{flex-basis:100%}}}}.on-3col{{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}}.on-3col h3{{font:700 12px var(--titre);letter-spacing:.14em;text-transform:uppercase;color:var(--brass);margin:0 0 6px}}.on-liens{{list-style:none;margin:0;padding:0}}.on-liens li{{padding:6px 0;border-bottom:1px solid var(--band2);font-size:13.5px}}.on-liens a{{color:var(--ink);text-decoration:none}}.on-liens a:hover{{color:var(--brass)}}@media (max-width:900px){{.on-3col{{grid-template-columns:minmax(0,1fr)}}}}{options.CSS}{labo.CSS if labo is not None else ""}'
             f'.fd-plus summary{{cursor:pointer;font:600 15px var(--cond);padding:10px 0;color:var(--brass)}}'
             f'{theme.CSS if pro else ""}{poste.CSS if (pro and poste is not None) else ""}{marches.CSS if (pro and marches is not None) else ""}{donnees.CSS if (pro and donnees is not None) else ""}{eco.CSS if (pro and eco is not None) else ""}{direct.CSS if (pro and direct) else ""}{stats.CSS if (pro and stats) else ""}{journal.CSS if (pro and journal) else ""}{analyste.CSS if (pro and analyste) else ""}{pourquoi.CSS if (pro and pourquoi) else ""}{salle.CSS if (pro and salle) else ""}{ecran.CSS if (pro and ecran) else ""}.jr-sep{{margin-top:8px}}</style></head><body>{corps}'
             f'<script>{JS.replace("__CFG__", cfg)}</script>'
