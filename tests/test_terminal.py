@@ -136,3 +136,15 @@ def test_graphique_bougies():
     b = pd.DataFrame({"open": 1.0, "high": 2.0, "low": 0.5, "close": 1.5}, index=idx)
     j = json.loads(graphique.bougies_json({"barres": b, "heures": b, "jours": None}, 10))
     assert j["m15"]["c"][0] == 11.5 and len(j["m15"]["t"]) == 40 and j["d1"] is None
+
+
+def test_sources_separees():
+    import base
+    import sources
+    import terminal_or
+    chargeurs = [n for n in dir(sources) if n.startswith("charger_")]
+    assert len(chargeurs) >= 20
+    assert terminal_or.noter is base.noter and terminal_or.STATUT is base.STATUT   # un seul tableau des statuts
+    base.noter("essai", True, "ok")
+    assert terminal_or.STATUT["essai"]["ok"]
+    base.STATUT.pop("essai", None)
