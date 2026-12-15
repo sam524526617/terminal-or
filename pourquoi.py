@@ -338,7 +338,7 @@ CSS = """
 .pq-puces{display:flex;flex-wrap:wrap;gap:5px}
 .pq-p{font:600 11.5px var(--text);border-radius:5px;padding:2px 7px;border:1px solid var(--line);color:var(--mute);cursor:help}
 .pq-p.up{color:var(--up);border-color:rgba(47,210,125,.45)} .pq-p.down{color:var(--down);border-color:rgba(255,90,95,.45)}
-.pq-p.pq-contre{text-decoration:line-through;opacity:.6} .pq-p.pq-t{border-style:dashed}
+.pq-p.pq-contre{opacity:.75;border-style:dashed} .pq-p.pq-contre::before{content:"contre · ";color:var(--mute)} .pq-p.pq-t{border-style:dashed}
 .pq-ev,.pq-ti{list-style:none;margin:0;padding:6px 0 0;border-top:1px solid var(--band2);display:flex;flex-direction:column;gap:3px;font-size:12.5px;line-height:1.45}
 .pq-ev .k,.pq-ti .k{color:var(--mute)} .pq-ev b{font-family:var(--mono);font-weight:600}
 .pq-ti a{color:var(--ink)}

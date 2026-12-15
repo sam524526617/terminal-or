@@ -396,6 +396,13 @@ footer{padding:18px 0 0;color:var(--mute);font-size:13px}
 footer ul{list-style:none;padding:0;margin:8px 0 12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:4px 24px}
 footer .ok::before,footer .ko::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:8px}
 footer .ok::before{background:var(--up)} footer .ko::before{background:var(--down)}
+footer.pied{border-top:1px solid var(--line);margin-top:22px;padding-top:12px;font-size:12px}
+footer details.src summary{cursor:pointer;list-style:none;color:var(--mute);font:500 12px var(--mono)}
+footer details.src summary::-webkit-details-marker{display:none}
+footer details.src summary::before{content:"●";color:var(--up);margin-right:8px;font-size:9px;vertical-align:1px}
+footer details.src summary span{color:var(--brass)} footer details.src[open] summary span{display:none}
+footer .src-ko{color:var(--down)} footer .src-pannes{margin:6px 0 0}
+footer .pied-mention{margin:8px 0 0;font-size:11.5px;color:var(--mute)}
 
 /* MacBook plein écran : graphique + commandes en haut, niveaux / moteurs / actus en dessous */
 @media (max-width:1499px){

@@ -234,7 +234,27 @@ def carte(titre, corps, note="", large=False):
             f'{f"<p class=mc-note>{note}</p>" if note else ""}</section>')
 
 
+def combler(cartes):
+    """Grille à 2 colonnes sans trou : une carte qui se retrouverait seule sur sa ligne prend toute la largeur."""
+    cartes = list(cartes)
+    large = lambda c: "mc-large" in c[:80]
+    seule, pos = None, 0
+    for i, c in enumerate(cartes):
+        if large(c):
+            if pos == 1 and seule is not None:
+                cartes[seule] = cartes[seule].replace('class="mc-carte', 'class="mc-carte mc-large', 1)
+            pos = 0
+            continue
+        if pos == 0:
+            seule = i
+        pos ^= 1
+    if pos == 1 and seule is not None:
+        cartes[seule] = cartes[seule].replace('class="mc-carte', 'class="mc-carte mc-large', 1)
+    return cartes
+
+
 def page(code, titre, intro, kpis, cartes, lecture, sources):
+    cartes = combler(cartes)
     return (f'<div class="mc"><header class="mc-tete"><span class="fc">{esc(code)}</span><div><h2>{esc(titre)}</h2>'
             f'<p>{intro}</p></div></header>'
             f'<div class="mc-kpis">{"".join(kpis)}</div>'
@@ -615,7 +635,7 @@ CSS = """
 # POULS MACRO (bandeau de la vue d'ensemble)
 # ---------------------------------------------------------------------------
 
-def pouls(y, f, fw=None, ana=None):
+def pouls(y, f, fw=None, ana=None, reg=None):
     """Rangée de tuiles cliquables : l'essentiel de la macro, coloré selon l'effet sur l'or sur un mois."""
     tuiles = []
 
@@ -675,7 +695,14 @@ def pouls(y, f, fw=None, ana=None):
         tete = (f'<a class="pl-v {cl}" href="#analyse" data-aller="recherche" title="Ouvrir l\'analyse fondamentale">'
                 f'<span class="k">Analyse fondamentale</span><b>{esc(ana["label"])}</b>'
                 f'<small>{fr(ana["score"], 0, True)} / 100 · {len(ana["analyses"])} analyses</small></a>')
-    return f'<div class="pl" role="list" aria-label="Pouls macro">{tete}{"".join(t for _, t in tuiles)}</div>'
+    t_reg, cl_pl = "", "pl"
+    if reg:     # régime de marché de l'or (module regime) : tendance, range ou transition
+        cl = {"hausse": "pl-fav", "baisse": "pl-def"}.get(reg["regime"], "pl-neu")
+        t_reg = (f'<a class="pl-v pl-rg {cl}" href="#analyse" data-aller="tendance" title="Ouvrir le régime de marché et le suivi de tendance">'
+                 f'<span class="k">Régime de l\'or</span><b>{esc(reg["court"])}</b>'
+                 f'<small>ADX {fr(reg["adx"], 0)} · vol. {esc(reg["vol_lib"])} · {reg["jours"]} j</small></a>')
+        cl_pl = "pl pl-2"
+    return f'<div class="{cl_pl}" role="list" aria-label="Pouls macro">{tete}{t_reg}{"".join(t for _, t in tuiles)}</div>'
 
 
 CSS += """
@@ -695,6 +722,8 @@ a.pl-v:hover{border-color:var(--brass)} a.pl-v b{font-size:15px;white-space:nowr
 .pl-v b{font:700 21px var(--titre);letter-spacing:.08em}
 .pl-v.pl-fav b{color:var(--up)} .pl-v.pl-def b{color:var(--down)} .pl-v.pl-neu b{color:var(--steel)}
 .pl-v small{font:500 10.5px var(--mono);color:var(--mute)!important}
+.pl-2{grid-template-columns:minmax(140px,1.1fr) minmax(140px,1.1fr) repeat(8,minmax(0,1fr))}
+.pl-rg b{font-size:15px!important;letter-spacing:.06em}
 .tk{height:46px;margin:0 0 8px;border:1px solid var(--line);background:#07080b;overflow:hidden}
 .tk .tradingview-widget-container{height:46px}
 @media (max-width:1300px){.pl{display:flex;overflow-x:auto;scrollbar-width:thin}.pl>*{flex:0 0 150px}}

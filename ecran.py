@@ -219,7 +219,7 @@ def p_agenda(cal, now):
 
 
 def barre_etat(sante_html):
-    return f'<footer class="ws-etat" data-zone="ws-etat">{sante_html}<span class="ws-src">Données : Yahoo, FRED, CFTC, ForexFactory, Google Actualités · prix en direct XAUS</span></footer>'
+    return f'<footer class="ws-etat" data-zone="ws-etat">{sante_html}</footer>'
 
 
 def bloc(a, data, ajust, compte, statut, note_ia, echelle, sante_html, salle, decision, squawk_html, now, graph_tv=None):
@@ -319,7 +319,7 @@ CSS = """
 .pq-cs{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}
 .pq-c{font:600 10.5px var(--text);padding:2px 7px;border:1px solid var(--line);color:var(--steel);background:#101217}
 .pq-c.pos{color:var(--up);border-color:rgba(47,210,125,.4);background:rgba(47,210,125,.07)} .pq-c.neg{color:var(--down);border-color:rgba(255,90,95,.4);background:rgba(255,90,95,.07)}
-.pq-c.pq-contre{text-decoration:line-through;opacity:.65} .pq-c.evt{color:#9aa6ff;border-color:rgba(124,140,255,.4)} .pq-c.tec{border-style:dashed}
+.pq-c.pq-contre{opacity:.75;border-style:dashed} .pq-c.pq-contre::before{content:"contre · ";color:var(--mute)} .pq-c.evt{color:#9aa6ff;border-color:rgba(124,140,255,.4)} .pq-c.tec{border-style:dashed}
 .pq-tt{display:block;margin-top:6px;font-size:12px;line-height:1.4;color:var(--steel);text-decoration:none;border-left:2px solid var(--line);padding-left:8px}
 .pq-tt:hover{color:var(--ink);border-left-color:var(--brass)} .pq-tt small{display:block;font-size:10.5px;color:var(--mute)}
 .pq-h details summary{font:600 10.5px var(--mono);color:var(--brass);cursor:pointer;margin-top:6px;list-style:none} .pq-h details summary::before{content:"› "}
@@ -358,8 +358,8 @@ CSS = """
 .ws-niv .dx-ech::before,.ws-niv .dx-ech::after{display:none}
 /* barre d'état */
 .ws-etat{display:flex;align-items:center;gap:14px;margin-top:8px;padding:6px 10px;border:1px solid var(--line);background:#090a0d;font:500 11px var(--mono);color:var(--mute);min-height:30px;overflow:hidden}
-.ws-etat .dx-sante{display:flex;gap:16px;border:0;background:none;padding:0;margin:0;font:500 11px var(--mono);flex-wrap:nowrap;overflow:hidden;white-space:nowrap;min-width:0;flex:1}
-.ws-etat .dx-sante span{min-width:0;overflow:hidden;text-overflow:ellipsis;flex-shrink:1} .ws-etat .dx-sante i{flex:none}
+.ws-etat .dx-sante{display:flex;gap:6px 18px;border:0;background:none;padding:0;margin:0;font:500 11px var(--mono);flex-wrap:wrap;white-space:nowrap;min-width:0;flex:1}
+.ws-etat .dx-sante span{flex:none} .ws-etat .dx-sante i{flex:none}
 .ws-src{margin-left:auto;white-space:nowrap}
 /* écrans plus petits : la grille repasse en colonnes qui défilent avec la page */
 @media (max-width:1440px){.ws{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.3fr) minmax(0,.95fr)}
@@ -367,7 +367,7 @@ CSS = """
 @media (max-width:1100px),(max-height:620px){.ws{height:auto;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto}
   .ws>div{grid-template-rows:auto} .ws-p{height:auto;max-height:640px} .ws-gr{height:460px!important;max-height:none!important}
   .ws-c1{grid-column:1/-1} .ws-sq>.sl-p{max-height:420px}}
-@media (max-width:760px){.ws{grid-template-columns:minmax(0,1fr)} .mk-r{grid-template-columns:minmax(0,1fr)} .ws-gr{height:360px!important}
+@media (max-width:760px){.ws{grid-template-columns:minmax(0,1fr)} .ws-c1{order:9} .mk-r{grid-template-columns:minmax(0,1fr)} .ws-gr{height:360px!important}
   .ws-etat{flex-wrap:wrap}.ws-etat .dx-sante{flex-wrap:wrap;white-space:normal}.ws-src{margin-left:0}}
 """
 

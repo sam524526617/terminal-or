@@ -162,7 +162,7 @@ def sante(dz, a, now):
     elif dz.get("en_retard"):
         it.append(("down", f"Bougies en retard de {retard:.0f} min : vérifie ton graphique avant d'agir"))
     else:
-        it.append(("up", f"Bougies à jour · dernière clôture 15 min à {dz['maj']:%H:%M}"))
+        it.append(("up", f"Bougies à jour ({dz['maj']:%H:%M})"))
     c = dz.get("contrat") or {}
     if c.get("suspect") is not None:
         it.append(("down", "Changement de contrat du future en cours : niveaux à vérifier sur ton graphique"))
@@ -179,8 +179,7 @@ def sante(dz, a, now):
     elif c.get("erreur"):
         it.append(("warn", f"Contrat du future : {c['erreur']}"))
     if a.get("base") is not None:
-        it.append(("", f"Future − spot : {fr(a['base'], 1, True)} $ ({'mesuré' if (a.get('ecart') or {}).get('mesure') else 'estimé'}), "
-                       f"tous les niveaux sont en prix spot"))
+        it.append(("", f"Écart future − spot {fr(a['base'], 1, True)} $ ({'mesuré' if (a.get('ecart') or {}).get('mesure') else 'estimé'}) · niveaux en prix spot"))
     return ('<div class="dx-sante" data-zone="dx-sante">'
             + "".join(f'<span class="{cl}"><i></i>{esc(tx)}</span>' for cl, tx in it)
             + '<span id="dx-src"></span></div>')

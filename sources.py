@@ -628,8 +628,29 @@ def charger_options():
     return d
 
 
+# Les flux généralistes (BFM, Le Figaro, MarketWatch…) publient de tout : sport, carrière, high-tech… On ne garde que
+# les titres qui parlent de ce qui fait bouger l'or. Les requêtes Google Actualités du fil sont déjà ciblées.
+PERTINENT = re.compile(
+    r"l['’]or\b|\bgold\b|once d['’]or|m[ée]tal jaune|m[ée]taux pr[ée]cieux|precious metal|bullion|\bsilver\b|\bplatin"
+    r"|\bfed\b|r[ée]serve f[ée]d[ée]rale|federal reserve|powell|\bfomc\b|\bbce\b|\becb\b|lagarde|banques? centrales?|central banks?|\bboj\b|\bpboc\b"
+    r"|\btaux\b|rate (cut|hike)s?|interest rates?|\byields?\b|rendements? (obligataire|des obligations|du)|obligat|treasur|\bbonds?\b"
+    r"|inflation|d[ée]flation|\bcpi\b|\bpce\b|\bppi\b|prix à la (consommation|production)"
+    r"|\bdollar|\bdxy\b|eur/usd|euro-dollar|\byen\b|\byuan\b|\bdevises?\b|currenc|forex"
+    r"|\bemplois?\b|ch[ôo]mage|\bjobs\b|payrolls?|\bnfp\b|unemployment|\bpib\b|\bgdp\b|r[ée]cession|stagflation|\bism\b|\bpmi\b"
+    r"|retail sales|ventes au d[ée]tail|\bd[ée]ficit|\bdettes?\b|\bdebt\b|shutdown|tarifs? douaniers?|\btariffs?\b|droits de douane|guerre commerciale|trade war"
+    r"|p[ée]trole|\boil\b|\bbrent\b|\bwti\b|\bopep\b|\bopec\b|g[ée]opolit|geopolit|sanctions?\b|\bguerre\b|\bwar\b|conflit|conflict"
+    r"|\biran|isra[ëe]l|ukraine|russie|russia|\bchine\b|\bchina\b|ta[ïi]wan|missile|\btrump\b"
+    r"|wall street|\bbourses?\b|\bmarch[ée]s?\b|\bmarkets?\b|\bstocks?\b|s&p|nasdaq|\bdow\b|cac 40|\bkrach|\bcrash|sell-?off|volatilit|\bvix\b",
+    re.I)
+
+
+def pertinent(titre):
+    return bool(PERTINENT.search(titre or ""))
+
+
 def charger_fil():
-    """Fil élargi : flux RSS de sites financiers + requêtes Google Actualités par rubrique, en parallèle."""
+    """Fil élargi : flux RSS de sites financiers + requêtes Google Actualités par rubrique, en parallèle.
+    Les flux généralistes sont filtrés : seuls les titres pertinents pour l'or sont gardés."""
     taches = [(nom, url, None, cat, lg) for nom, url, cat, lg in dict.fromkeys(FLUX_ACTU)]
     taches += [("", "https://news.google.com/rss/search", {"q": q + " when:2d", **NEWS_FR}, cat, "fr") for cat, q in FIL_GOOGLE]
     out, ok, ko = [], [], []
@@ -637,6 +658,8 @@ def charger_fil():
     def un(t):
         nom, url, params, cat, lg = t
         its = lire_rss(url, params, ttl_min=10, n=30, agents=(UA_NAVIGATEUR, UA_SCRIPT))
+        if params is None:                                     # flux généraliste : on trie
+            its = [it for it in its if pertinent(it.get("titre"))]
         for it in its:
             it.update({"cat": cat, "lang": lg, "source": it.get("source") or nom})
         return t, its
