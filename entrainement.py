@@ -379,7 +379,7 @@ h3.en-gr{margin:16px 0 8px;font:700 12px var(--titre);letter-spacing:.14em;text-
 .en-form{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;background:#0b0c10;border:1px solid var(--band2);border-radius:2px;padding:12px;margin-bottom:8px}
 .en-form label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mute);min-width:0}
 .en-form input{background:#000;border:1px solid var(--line);border-radius:4px;color:var(--ink);font:500 14px var(--mono);padding:8px 10px;min-width:0;width:100%}
-.en-form input:focus{outline:none;border-color:var(--brass);box-shadow:0 0 0 2px rgba(126,166,214,.25)}
+.en-form input:focus{outline:none;border-color:var(--brass);box-shadow:0 0 0 2px rgba(255,255,255,.25)}
 .en-form input.err{border-color:var(--down)}
 .en-src{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px}
 .en-leg{font-size:12px;color:var(--mute);margin:6px 0 12px}
@@ -388,7 +388,7 @@ h3.en-gr{margin:16px 0 8px;font:700 12px var(--titre);letter-spacing:.14em;text-
 .en-tab th{font:600 10.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--mute);text-align:right;padding:6px 8px;border-bottom:1px solid var(--line)}
 .en-tab td{text-align:right;padding:7px 8px;border-bottom:1px solid var(--band2)}
 .en-tab th:first-child,.en-tab td:first-child{text-align:left}
-.en-tab tr.ici td{background:rgba(126,166,214,.08);color:var(--ink)}
+.en-tab tr.ici td{background:rgba(255,255,255,.08);color:var(--ink)}
 .en-tab .up{color:var(--up)} .en-tab .down{color:var(--down)} .en-tab .att{color:var(--amber)}
 @media (max-width:800px){.en-bas{grid-template-columns:1fr}.en-form{grid-template-columns:repeat(2,minmax(0,1fr))}.en-graph{height:300px}.en-actions button{flex:1 1 40%;min-width:0}}
 """
@@ -408,7 +408,7 @@ function toile(cv){
   var c = cv.getContext('2d'); c.setTransform(k, 0, 0, k, 0, 0); c.clearRect(0, 0, r.width, r.height);
   return {c: c, w: r.width, h: r.height};
 }
-var VERT = '#2fd27d', ROUGE = '#ff5a5f', BLEU = '#7ea6d6', GRIS = '#9b9ba3', LIGNE = '#1c1c21';
+var VERT = '#2fd27d', ROUGE = '#ff5a5f', BLEU = '#e8ecf2', GRIS = '#9b9ba3', LIGNE = '#1c1c21';
 
 /* ---------- Entraînement à l'aveugle ---------- */
 var CLE = 'or-entrainement', HIST = 96, SUITE = 16, K_STOP = 1.5, OBJ = 2;
@@ -477,7 +477,7 @@ function dessiner(){
       c.fillStyle = GRIS; c.fillText(dt.getHours() + ' h', X(k), h - 12);
     }
   }
-  c.fillStyle = 'rgba(126,166,214,.05)'; c.fillRect(X(M.i) + pas / 2, 0, w - mg - X(M.i) - pas / 2, h - 24);   /* la suite, encore cachée */
+  c.fillStyle = 'rgba(255,255,255,.05)'; c.fillRect(X(M.i) + pas / 2, 0, w - mg - X(M.i) - pas / 2, h - 24);   /* la suite, encore cachée */
   for (k = i0; k <= dernier; k++){
     var b = B[k], col = b[4] >= b[1] ? VERT : ROUGE, x = X(k), lg = Math.max(1.5, pas * 0.62);
     c.strokeStyle = col; c.fillStyle = col; c.lineWidth = 1;
@@ -619,7 +619,7 @@ function eventail(o){
     c.fillStyle = GRIS; c.fillText(pcs(v - 1), w - mg + 6, Y(v));
   });
   function bande(a, b, col){ c.fillStyle = col; c.beginPath(); Bd.forEach(function(x, i){ c[i ? 'lineTo' : 'moveTo'](X(i), Y(x[b])); }); for (var i = Bd.length - 1; i >= 0; i--) c.lineTo(X(i), Y(Bd[i][a])); c.closePath(); c.fill(); }
-  bande(0, 4, 'rgba(126,166,214,.13)'); bande(1, 3, 'rgba(126,166,214,.28)');
+  bande(0, 4, 'rgba(255,255,255,.13)'); bande(1, 3, 'rgba(255,255,255,.28)');
   c.strokeStyle = '#dfe9f5'; c.lineWidth = 2; c.beginPath(); Bd.forEach(function(x, i){ c[i ? 'lineTo' : 'moveTo'](X(i), Y(x[2])); }); c.stroke(); c.lineWidth = 1;
 }
 var dernierSim = null;

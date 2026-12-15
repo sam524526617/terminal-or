@@ -15,7 +15,7 @@ CSS = """
 /* ===================== Thème professionnel v8 ===================== */
 :root{
   --bg:#000000; --panel:#0b0b0d; --band:#141418; --band2:#1c1c21; --line:#2a2a31; --ink:#f1f1f3; --mute:#9b9ba3;
-  --brass:#7ea6d6; --steel:#b4b4bc; --up:#2fd27d; --down:#ff5a5f; --amber:#d6be78;
+  --brass:#ffffff; --steel:#b4b4bc; --up:#2fd27d; --down:#ff5a5f; --amber:#d6be78;
   --titre:"Rajdhani","Inter",system-ui,sans-serif;
   --cond:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif; --text:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
   --mono:"JetBrains Mono",ui-monospace,"SFMono-Regular",Menlo,monospace;
@@ -81,7 +81,7 @@ button.or{background:var(--brass);border-color:var(--brass);color:#000000;font-w
 .ec-som{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 18px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
 .ec-som a{display:inline-flex;align-items:center;gap:7px;font:600 13px var(--text);color:var(--ink);text-decoration:none;border:1px solid var(--line);border-radius:6px;padding:5px 10px;background:var(--band)}
 .ec-som a:hover{border-color:var(--brass)}
-.ec-som .fc,.ec-titre .fc{font:700 10.5px var(--mono);color:var(--brass);background:rgba(126,166,214,.1);border:1px solid rgba(126,166,214,.35);border-radius:4px;padding:1px 5px;letter-spacing:.04em}
+.ec-som .fc,.ec-titre .fc{font:700 10.5px var(--mono);color:var(--brass);background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.35);border-radius:4px;padding:1px 5px;letter-spacing:.04em}
 .ec-sec{scroll-margin-top:calc(var(--haut-barre,57px) + 60px)}
 .ec-sec+.ec-sec{margin-top:34px;padding-top:26px;border-top:2px solid var(--line)}
 .ec-titre{display:flex;align-items:center;gap:10px;margin:0 0 14px}
@@ -96,14 +96,14 @@ button.or{background:var(--brass);border-color:var(--brass);color:#000000;font-w
 .onglets button:hover{color:var(--ink);background:none}
 .onglets button.actif,.onglets button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--brass)}
 .onglets kbd{display:none}
-.onglets .fc{font:700 10.5px var(--mono);color:var(--brass);background:rgba(126,166,214,.1);border:1px solid rgba(126,166,214,.35);
+.onglets .fc{font:700 10.5px var(--mono);color:var(--brass);background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.35);
   border-radius:4px;padding:1px 5px;margin-right:8px;letter-spacing:.04em}
 .onglets button.actif .fc,.onglets button[aria-selected=true] .fc{background:var(--brass);color:#000;border-color:var(--brass)}
 .cmd{margin-left:auto;display:flex;align-items:center;gap:8px;padding:8px 0}
 .cmd label{font:700 10.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--brass)}
 .cmd input{width:190px;background:#000;border:1px solid var(--line);border-radius:6px;color:var(--brass);font:600 13px var(--mono);
   padding:7px 10px;text-transform:uppercase}
-.cmd input:focus{outline:none;border-color:var(--brass);box-shadow:0 0 0 2px rgba(126,166,214,.25)}
+.cmd input:focus{outline:none;border-color:var(--brass);box-shadow:0 0 0 2px rgba(255,255,255,.25)}
 .cmd input.err{border-color:var(--down)}
 .cmd-aide{font-size:11.5px;color:var(--mute);white-space:nowrap}
 /* Titres de panneaux en ambre, comme sur un terminal Bloomberg */
@@ -201,8 +201,8 @@ table th{font-family:var(--text)}
   gap:1px;padding:12px 10px 24px;border:0;border-right:1px solid var(--line);background:rgba(6,8,12,.97);scrollbar-width:thin}
 .mise>.onglets button{display:flex;align-items:center;width:100%;text-align:left;padding:8px 10px;border:0;border-left:2px solid transparent;border-radius:0;
   font-size:13px!important;letter-spacing:.05em;color:var(--mute);background:none;white-space:nowrap;overflow:hidden}
-.mise>.onglets button:hover{color:var(--ink);background:rgba(126,166,214,.06)}
-.mise>.onglets button.actif,.mise>.onglets button[aria-selected=true]{color:var(--ink);border-left-color:var(--brass);border-bottom:0;background:rgba(126,166,214,.1)}
+.mise>.onglets button:hover{color:var(--ink);background:rgba(255,255,255,.06)}
+.mise>.onglets button.actif,.mise>.onglets button[aria-selected=true]{color:var(--ink);border-left-color:var(--brass);border-bottom:0;background:rgba(255,255,255,.1)}
 .mise>.onglets .fc{flex:none;min-width:46px;text-align:center;margin-right:10px}
 .nv-t{overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
 .nv-vz{flex:none;margin-left:6px}
@@ -214,7 +214,7 @@ table th{font-family:var(--text)}
 .nv-fil{display:flex;align-items:center;gap:8px;padding:14px 0 10px;margin-bottom:6px;border-bottom:1px solid var(--line);font:600 11px var(--mono);
   letter-spacing:.1em;text-transform:uppercase;color:var(--mute)}
 .nv-fil i{font-style:normal;color:#4a4f5a} .nv-fil b{color:var(--ink);font-weight:700}
-.nv-fil .fc{font:700 10px var(--mono);color:var(--brass);border:1px solid rgba(126,166,214,.35);background:rgba(126,166,214,.08);padding:1px 6px;border-radius:2px}
+.nv-fil .fc{font:700 10px var(--mono);color:var(--brass);border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.08);padding:1px 6px;border-radius:2px}
 .nv-fil em{margin-left:auto;font-style:normal;letter-spacing:.04em;text-transform:none;color:#5d6270}
 .mise .tabpanel:not(#tab-accueil){padding-top:0}
 .nv-g{font:700 10.5px var(--mono);letter-spacing:.16em;text-transform:uppercase;color:#5d6270;padding:16px 10px 6px;border-top:1px solid var(--band2);margin-top:8px}
@@ -258,14 +258,22 @@ table th{font-family:var(--text)}
 .so[hidden]{display:none}
 .so button{display:flex;align-items:center;gap:8px;padding:14px 16px 12px;border:0;border-bottom:2px solid transparent;border-radius:0;background:none;
   color:var(--mute);font:600 13.5px var(--text);letter-spacing:.01em;white-space:nowrap;cursor:pointer;flex:none}
-.so button:hover{color:var(--ink);background:rgba(126,166,214,.05)}
-.so button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--brass);background:rgba(126,166,214,.07)}
+.so button:hover{color:var(--ink);background:rgba(255,255,255,.05)}
+.so button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--brass);background:rgba(255,255,255,.07)}
 .so-c{font:700 9.5px var(--mono);letter-spacing:.06em;color:var(--brass);opacity:.75}
 .so button[aria-selected=true] .so-c{opacity:1}
 .so .nv-vz{margin-left:2px}
 .so-maj{margin-left:auto;align-self:center;padding:0 4px 0 18px;font:500 11px var(--mono);font-style:normal;color:#5d6270;white-space:nowrap}
 .mise .tabpanel:not(#tab-accueil){padding-top:0}
 @media (max-width:900px){.so{top:calc(var(--haut-barre,57px) + 44px)}.so button{padding:11px 12px 9px;font-size:13px}.so-maj{display:none}}
+/* Thème noir et blanc : les éléments sélectionnés sont noirs, écrits en blanc, avec un fin contour blanc */
+button.or,.onglets button.actif .fc,.onglets button[aria-selected=true] .fc,.vl-b button[aria-selected=true],.mk-o button.on,
+.gm-grp button.on,.sl-btns button.on,.sl-live,.ec-tab tr.ec-auj th,.pages a.ici,.ps-tvlien:hover{
+  background:#000!important;color:#fff!important;border:1px solid #fff!important}
+.mise>.onglets button.actif,.mise>.onglets button[aria-selected=true],.so button[aria-selected=true]{background:#000!important;color:#fff}
+.so button[aria-selected=true]{border-bottom-color:#fff}
+.mise>.onglets .fc,.so-c{color:#fff;border-color:rgba(255,255,255,.35)}
+button.or:hover{background:#111!important}
 """
 
 JS = r"""

@@ -287,7 +287,7 @@ CSS = """
 .op-tab th{font:600 10.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--mute);text-align:right;padding:6px 8px;border-bottom:1px solid var(--line)}
 .op-tab td{text-align:right;padding:7px 8px;border-bottom:1px solid var(--band2);color:var(--steel)}
 .op-tab th:first-child,.op-tab td:first-child{text-align:left;font-family:var(--sans,inherit)}
-.op-tab td b{color:var(--ink)} .op-tab tr.op-ici td{background:rgba(126,166,214,.08);color:var(--ink)}
+.op-tab td b{color:var(--ink)} .op-tab tr.op-ici td{background:rgba(255,255,255,.08);color:var(--ink)}
 .op-lecture{font-size:13.5px;line-height:1.55;color:var(--steel);margin-top:12px} .op-lecture b{color:var(--ink)}
 .op-src{font-size:12px;color:var(--mute);margin-top:10px}
 @media (max-width:900px){.op-deux{grid-template-columns:1fr}.op-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}

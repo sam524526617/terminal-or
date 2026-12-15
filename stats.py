@@ -381,8 +381,8 @@ CSS = """
 .st-svg{display:block;width:100%;height:auto;min-width:640px}
 .st-svg .st-gr{stroke:#1f232b;stroke-width:1} .st-svg .st-ax{fill:var(--mute);font:500 10px var(--mono)}
 .st-svg .st-se{fill:#9ba3b1;font:600 9.5px var(--mono);letter-spacing:.12em} .st-svg .st-ses{stroke:#4b5260;stroke-width:1}
-.st-svg .st-amp{fill:#7ea6d6} .st-svg .st-up{fill:#2fd27d;opacity:.85} .st-svg .st-dn{fill:#ff5a5f;opacity:.85}
-.st-svg .st-now{fill:rgba(126,166,214,.08)}
+.st-svg .st-amp{fill:#e8ecf2} .st-svg .st-up{fill:#2fd27d;opacity:.85} .st-svg .st-dn{fill:#ff5a5f;opacity:.85}
+.st-svg .st-now{fill:rgba(255,255,255,.08)}
 .st-tab{width:100%;border-collapse:collapse;font-size:13.5px}
 .st-tab th{text-align:left;font:600 10.5px var(--text);letter-spacing:.07em;text-transform:uppercase;color:var(--mute);padding:8px 10px;border-bottom:1px solid var(--line)}
 .st-tab tbody th{font:600 13.5px var(--text);letter-spacing:0;text-transform:none;color:var(--ink)}

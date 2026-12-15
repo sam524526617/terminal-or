@@ -95,7 +95,7 @@ def depuis(s, ans):
 # GRAPHIQUES SVG
 # ---------------------------------------------------------------------------
 
-COUL = ["#7ea6d6", "#d6be78", "#2fd27d", "#ff7a7f", "#b48ef0", "#9b9ba3"]
+COUL = ["#e8ecf2", "#d6be78", "#2fd27d", "#ff7a7f", "#b48ef0", "#9b9ba3"]
 
 
 def _graduations(lo, hi, n=5):
@@ -371,7 +371,7 @@ def svg_courbe(cour, w=760, h=300):
             o.append(f'<line x1="{x0}" x2="{x1}" y1="{Y(v):.1f}" y2="{Y(v):.1f}" class="mc-g"/><text x="{x1 + 8}" y="{Y(v) + 4:.1f}" class="mc-ax">{fr(v, 2)}</text>')
     for i, (lib, _) in enumerate(cour):
         o.append(f'<text x="{X(i):.1f}" y="{h - 14}" class="mc-ax" text-anchor="middle">{esc(lib)}</text>')
-    styles = [("#7ea6d6", "", "aujourd'hui"), ("#d6be78", ' stroke-dasharray="6 5"', "il y a un mois"), ("#9b9ba3", ' stroke-dasharray="2 5"', "il y a un an")]
+    styles = [("#e8ecf2", "", "aujourd'hui"), ("#d6be78", ' stroke-dasharray="6 5"', "il y a un mois"), ("#9b9ba3", ' stroke-dasharray="2 5"', "il y a un an")]
     for k, (c, da, _) in enumerate(styles):
         pts = [(X(i), Y(vs[k])) for i, (_, vs) in enumerate(cour) if vs[k] is not None]
         if len(pts) > 1:
@@ -595,7 +595,7 @@ def p_liquidite(f):
 CSS = """
 .mc{display:flex;flex-direction:column;gap:14px}
 .mc-tete{display:flex;gap:14px;align-items:flex-start;padding:4px 0 2px}
-.mc-tete .fc{margin-top:5px;font:700 11px var(--mono);color:var(--brass);background:rgba(126,166,214,.1);border:1px solid rgba(126,166,214,.35);border-radius:2px;padding:2px 6px;letter-spacing:.04em}
+.mc-tete .fc{margin-top:5px;font:700 11px var(--mono);color:var(--brass);background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.35);border-radius:2px;padding:2px 6px;letter-spacing:.04em}
 .mc-tete h2{font:700 26px var(--titre);letter-spacing:.06em;text-transform:uppercase;color:var(--ink);margin:0}
 .mc-tete p{margin:4px 0 0;color:var(--mute);font-size:14px;line-height:1.5;max-width:900px}
 .mise .mc-tete{padding:0 0 12px}
@@ -607,7 +607,7 @@ CSS = """
 .mc-kpi small{font:600 12px var(--mono)} .mc-kpi em{font-style:normal;font-size:11.5px;color:var(--mute)}
 .mc-spk{width:100%;height:30px;margin-top:4px} .mc-spk polyline{fill:none;stroke:var(--brass);stroke-width:1.6}
 .mc-pos{color:var(--up)} .mc-neg{color:var(--down)} .mc-flat{color:var(--steel)}
-.mc-lecture{background:rgba(126,166,214,.06);border:1px solid rgba(126,166,214,.25);border-left:3px solid var(--brass);padding:12px 16px;font-size:14px;line-height:1.55;color:var(--steel)}
+.mc-lecture{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.25);border-left:3px solid var(--brass);padding:12px 16px;font-size:14px;line-height:1.55;color:var(--steel)}
 .mc-lecture>b{display:block;font:700 11px var(--titre);letter-spacing:.16em;text-transform:uppercase;color:var(--brass);margin-bottom:6px}
 .mc-lecture ul{margin:0;padding-left:18px} .mc-lecture li{margin:3px 0} .mc-lecture li b{color:var(--ink)}
 .mc-grille{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}

@@ -332,7 +332,7 @@ CSS = """
   border:1px solid var(--line);border-radius:2px;padding:0;overflow:hidden}
 .ws-p::before,.ws-p::after{content:"";position:absolute;width:10px;height:10px;border-color:var(--brass);border-style:solid;opacity:.75;pointer-events:none;z-index:2}
 .ws-p::before{top:-1px;left:-1px;border-width:1px 0 0 1px} .ws-p::after{bottom:-1px;right:-1px;border-width:0 1px 1px 0}
-.ws-h{flex:none;display:flex;align-items:center;gap:8px;padding:7px 10px;border-bottom:1px solid var(--band2);background:rgba(126,166,214,.03)}
+.ws-h{flex:none;display:flex;align-items:center;gap:8px;padding:7px 10px;border-bottom:1px solid var(--band2);background:rgba(255,255,255,.03)}
 .ws-t{font:700 11.5px var(--titre);letter-spacing:.16em;text-transform:uppercase;color:var(--brass);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ws-t::before{content:"◆ ";font-size:8px;vertical-align:2px}
 .ws-i{flex:none;font:600 9.5px var(--mono);color:var(--mute);border:1px solid var(--line);border-radius:50%;width:14px;height:14px;display:inline-flex;align-items:center;justify-content:center;cursor:help;position:relative}
@@ -348,7 +348,7 @@ CSS = """
 .contenu:has(#tab-accueil:not([hidden])){max-width:none}
 .ws-sq{display:grid;grid-template-rows:minmax(0,1fr);min-height:0}
 .ws-sq>.sl-p{position:relative;display:flex;flex-direction:column;min-height:0;background:linear-gradient(180deg,#0d0f13,#090a0d);border:1px solid var(--line);border-radius:2px;padding:0;overflow:hidden}
-.ws-c1 .sl-h{flex:none;margin:0;padding:7px 10px;background:rgba(126,166,214,.03)} .ws-c1 .sq-f{flex:none;padding:6px 10px 0}
+.ws-c1 .sl-h{flex:none;margin:0;padding:7px 10px;background:rgba(255,255,255,.03)} .ws-c1 .sq-f{flex:none;padding:6px 10px 0}
 .ws-c1 .sq-l{flex:1;min-height:0;max-height:none;padding:0 10px} .ws-c1 .sl-squawk{min-height:0}
 /* décision */
 .dc-v{display:flex;align-items:center;gap:12px;margin-bottom:8px}
@@ -371,9 +371,9 @@ CSS = """
 .dc-fiab{display:block;margin-top:8px;font:500 10.5px var(--mono);color:var(--mute);text-decoration:none;letter-spacing:.02em}
 .dc-fiab:hover{color:var(--brass)}
 .dc-f .f-ok i .dc-f .f-ko i,.dc-f .f-ko b{color:var(--down)} .dc-f .f-wait i,.dc-f .f-wait b{color:var(--mute)}
-.dc-deb,.dc-ia{border-left:2px solid var(--brass);padding:4px 8px;margin-bottom:8px;background:rgba(126,166,214,.04)}
-.dc-ia{border-left-color:#7c8cff;background:rgba(124,140,255,.05)}
-.dc-deb span,.dc-ia span{font:700 9.5px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--brass)} .dc-ia span{color:#9aa6ff}
+.dc-deb,.dc-ia{border-left:2px solid var(--brass);padding:4px 8px;margin-bottom:8px;background:rgba(255,255,255,.04)}
+.dc-ia{border-left-color:#cfcfd4;background:rgba(255,255,255,.05)}
+.dc-deb span,.dc-ia span{font:700 9.5px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--brass)} .dc-ia span{color:#ffffff}
 .dc-deb p,.dc-ia p{margin:2px 0 0;font-size:12.5px;line-height:1.45}
 .dc-o{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin-bottom:6px}
 .dc-o div{display:flex;flex-direction:column;background:#101217;border:1px solid var(--band2);padding:4px 6px} .dc-o span{font-size:10px;color:var(--mute)} .dc-o b{font:700 13px var(--mono)}
@@ -402,7 +402,7 @@ CSS = """
 .pq-cs{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}
 .pq-c{font:600 10.5px var(--text);padding:2px 7px;border:1px solid var(--line);color:var(--steel);background:#101217}
 .pq-c.pos{color:var(--up);border-color:rgba(47,210,125,.4);background:rgba(47,210,125,.07)} .pq-c.neg{color:var(--down);border-color:rgba(255,90,95,.4);background:rgba(255,90,95,.07)}
-.pq-c.pq-contre{opacity:.75;border-style:dashed} .pq-c.pq-contre::before{content:"contre · ";color:var(--mute)} .pq-c.evt{color:#9aa6ff;border-color:rgba(124,140,255,.4)} .pq-c.tec{border-style:dashed}
+.pq-c.pq-contre{opacity:.75;border-style:dashed} .pq-c.pq-contre::before{content:"contre · ";color:var(--mute)} .pq-c.evt{color:#ffffff;border-color:rgba(255,255,255,.4)} .pq-c.tec{border-style:dashed}
 .pq-tt{display:block;margin-top:6px;font-size:12px;line-height:1.4;color:var(--steel);text-decoration:none;border-left:2px solid var(--line);padding-left:8px}
 .pq-tt:hover{color:var(--ink);border-left-color:var(--brass)} .pq-tt small{display:block;font-size:10.5px;color:var(--mute)}
 .pq-h details summary{font:600 10.5px var(--mono);color:var(--brass);cursor:pointer;margin-top:6px;list-style:none} .pq-h details summary::before{content:"› "}
@@ -460,7 +460,7 @@ CSS = """
 .br li{position:relative;padding-left:16px;font-size:14px;line-height:1.5;color:var(--steel)}
 .br li::before{content:"";position:absolute;left:0;top:8px;width:7px;height:7px;border-radius:50%;background:var(--brass)}
 .br li b{color:var(--ink)} .br li b.up{color:var(--up)} .br li b.down{color:var(--down)}
-.br li.br-risk::before{background:var(--amber)} .br li.br-plan::before{background:#9aa6ff}
+.br li.br-risk::before{background:var(--amber)} .br li.br-plan::before{background:#ffffff}
 .br-cs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-content:start}
 .br-c{display:flex;flex-direction:column;gap:3px;padding:10px 12px;border:1px solid var(--line);border-top:2px solid #3a3f4a;background:#0b0d11;text-decoration:none;color:var(--ink);min-width:0}
 .br-c:hover{border-color:var(--brass)}

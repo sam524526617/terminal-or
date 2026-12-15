@@ -155,7 +155,7 @@ function dessiner(){
     var op = x.apercu ? ' stroke-dasharray="4 3" opacity=".8"' : '';
     if (x.type === 'ten') s += '<line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '" stroke="' + couleur(x) + '" stroke-width="1.6"' + op + '/>';
     if (x.type === 'rect') s += '<rect x="' + Math.min(x1, x2) + '" y="' + Math.min(y1, y2) + '" width="' + Math.abs(x2 - x1) + '" height="' + Math.abs(y2 - y1) +
-      '" fill="rgba(126,166,214,.13)" stroke="rgba(126,166,214,.75)" stroke-width="1"' + op + '/>';
+      '" fill="rgba(255,255,255,.13)" stroke="rgba(255,255,255,.75)" stroke-width="1"' + op + '/>';
   });
   svg.innerHTML = s;
 }

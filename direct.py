@@ -236,7 +236,7 @@ CSS = """
 .dx-niv tr.dx-za td:first-child{color:var(--up)} .dx-niv tr.dx-zv td:first-child{color:var(--down)}
 .dx-niv tr.dx-str td:first-child{color:#8fa8d4} .dx-niv tr.dx-ref td{color:var(--mute)}
 .dx-niv tr.dx-perso td:first-child{color:var(--amber);font-weight:600}
-.dx-niv tr.dx-proche td{background:rgba(126,166,214,.09)}
+.dx-niv tr.dx-proche td{background:rgba(255,255,255,.09)}
 .dx-niv tr.ps-px td{color:var(--brass);font-weight:700;border-top:1px solid var(--brass);border-bottom:1px solid var(--brass)}
 .dx-niv tr.ps-px small{display:inline;color:var(--mute);font-weight:500;margin-left:6px}
 .dx-niv .dx-suppr{border:0;background:none;color:var(--mute);padding:0 4px;font-size:13px;line-height:1;cursor:pointer}
@@ -244,7 +244,7 @@ CSS = """
 .dx-al{margin-top:10px;padding-top:10px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:5px}
 .dx-al div{display:flex;gap:6px}
 .dx-al input{flex:1;min-width:0;background:#000;border:1px solid var(--line);border-radius:6px;color:var(--ink);font:500 13px var(--mono);padding:7px 9px}
-.dx-al input:focus{outline:none;border-color:var(--brass);box-shadow:0 0 0 2px rgba(126,166,214,.25)}
+.dx-al input:focus{outline:none;border-color:var(--brass);box-shadow:0 0 0 2px rgba(255,255,255,.25)}
 .dx-al input.err{border-color:var(--down)}
 .dx-al button{flex:none}
 .dx-al-liste{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
@@ -277,7 +277,7 @@ CSS = """
 .dx-champs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 .dx-champs label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mute)}
 .dx-champs input{background:#000;border:1px solid var(--line);border-radius:6px;color:var(--ink);font:600 15px var(--mono);padding:9px 10px;min-width:0;width:100%}
-.dx-champs input:focus{outline:none;border-color:var(--brass);box-shadow:0 0 0 2px rgba(126,166,214,.25)}
+.dx-champs input:focus{outline:none;border-color:var(--brass);box-shadow:0 0 0 2px rgba(255,255,255,.25)}
 .dx-c-actions{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 14px}
 .dx-c-actions button{font-size:12.5px}
 .dx-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:12px}
@@ -299,7 +299,7 @@ CSS = """
 .dx-aide-g table{width:100%;border-collapse:collapse;margin-top:6px;font-size:13px}
 .dx-aide-g td{padding:5px 0;border-bottom:1px solid var(--band2);vertical-align:top}
 .dx-aide-g td:first-child{white-space:nowrap;padding-right:12px}
-.dx-aide-g kbd{font:600 11.5px var(--mono);color:var(--brass);background:rgba(126,166,214,.1);border:1px solid rgba(126,166,214,.35);border-radius:4px;padding:1px 6px}
+.dx-aide-g kbd{font:600 11.5px var(--mono);color:var(--brass);background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.35);border-radius:4px;padding:1px 6px}
 .dx-k2{display:block;margin-top:14px}
 .dx-outils{display:flex;gap:6px}
 @media (max-width:640px){.dx-champs,.dx-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.dx-aide-g{grid-template-columns:1fr}

@@ -26,7 +26,7 @@ CSS = """
 /* Volets à l'intérieur d'une rubrique */
 .vl-b{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 18px;padding:4px;border:1px solid var(--line);border-radius:8px;background:rgba(255,255,255,.02);width:max-content;max-width:100%}
 .vl-b button{border:0;border-radius:6px;background:none;color:var(--mute);font:600 12.5px var(--text);padding:8px 14px;cursor:pointer;white-space:nowrap}
-.vl-b button:hover{color:var(--ink);background:rgba(126,166,214,.06)}
+.vl-b button:hover{color:var(--ink);background:rgba(255,255,255,.06)}
 .vl-b button[aria-selected=true]{background:var(--brass);color:#05070a}
 .vl-p[hidden]{display:none}
 @media (max-width:720px){.vl-b{width:auto;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.vl-b button{padding:8px 11px}}
