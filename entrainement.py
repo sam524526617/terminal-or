@@ -325,7 +325,9 @@ def bloc(intra, ajust=0.0):
         'moitié des cas, bande claire = 9 cas sur 10.</p>'
         '<div class="en-tab" id="en-sim-tab"></div>'
         '<p class="en-lecture" id="en-sim-lecture"></p></section>')
-    return guide() + guide_fonda() + guide_autres() + jeu + sim
+    import volets
+    return volets.volets("train", [("S'entraîner à l'aveugle", jeu), ("Simulateur de risque", sim), ("Lire le terminal", guide()),
+                                   ("Indicateurs fondamentaux", guide_fonda()), ("Autres indicateurs", guide_autres())])
 
 
 CSS = """

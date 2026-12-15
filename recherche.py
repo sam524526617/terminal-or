@@ -1840,8 +1840,13 @@ def bloc(R):
     pied = (f'<p class="mc-src">Calcul automatique à {R["now"]:%H:%M} (heure de Paris), refait à chaque mise à jour du terminal. Sources : '
             f'FRED (Fed de Saint-Louis), Yahoo Finance, CFTC, SPDR, CME, Trésor américain, ForexFactory, presse. Signal de −2 à +2 par analyse, '
             f'pondéré par sa fiabilité ; score de thème de −100 à +100. C\'est une lecture du contexte, pas un conseil d\'investissement.</p>')
-    return (f'<div class="mc rf">{tete}{hero}{carte_confiance(R)}<div class="rf-ths">{th}</div>{pc_}{ct}{scn}'
-            f'<div class="rf-2">{sens}{ag}</div>{mem}{appr}{corps}{pied}</div>')
+    import volets
+    return (f'<div class="mc rf">{tete}' + volets.volets("ana", [
+        ("Synthèse", f'{hero}{carte_confiance(R)}<div class="rf-ths">{th}</div>{pc_}{ct}'),
+        ("Scénarios et sensibilités", f'{scn}<div class="rf-2">{sens}{ag}</div>'),
+        (f'Les {len(an)} analyses', corps),
+        ("Fiabilité et historique", f'{appr}{mem}'),
+    ]) + f'{pied}</div>')
 
 
 CSS = """

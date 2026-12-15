@@ -246,10 +246,12 @@ def bloc_donnees(a, ajust=0.0):
     autres = ratios(a) + devises(a) + correlations(a) + surprise(a)
     if not (pos or vol or autres):
         return '<section><h2>Données</h2><p class="vide">Données indisponibles.</p></section>'
-    return (f'<section class="dt"><h2>Positionnement</h2><p class="pourquoi">Qui est acheteur, qui est vendeur, qui est en perte.</p>'
-            f'<div class="dt-grille">{"".join(pos)}</div></section>'
-            f'<section class="dt"><h2>Volatilité</h2><div class="dt-grille">{"".join(vol)}</div></section>'
-            f'<section class="dt"><h2>Relations de l\'or avec les autres marchés</h2><div class="dt-grille dt-large">{"".join(autres)}</div></section>')
+    import volets
+    return volets.volets("data", [
+        ("Positionnement", f'<section class="dt"><p class="pourquoi">Qui est acheteur, qui est vendeur, qui est en perte.</p>'
+                           f'<div class="dt-grille">{"".join(pos)}</div></section>' if pos else ""),
+        ("Volatilité", f'<section class="dt"><div class="dt-grille">{"".join(vol)}</div></section>' if vol else ""),
+        ("Relations avec les autres marchés", f'<section class="dt"><div class="dt-grille dt-large">{"".join(autres)}</div></section>' if autres else "")])
 
 
 CSS = """

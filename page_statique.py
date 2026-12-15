@@ -649,29 +649,40 @@ if (bNotif) bNotif.addEventListener('click', function(){
 
 /* Onglets (touches 1 à 9) */
 var onglet = lire('onglet-or', 'synthese');
+var MEMO = {}; try { MEMO = JSON.parse(lire('sect-or', '{}')) || {}; } catch(e){ MEMO = {}; }
 function activerOnglet(id){
   var sec = document.getElementById('sec-' + id), cible = null;
-  if (sec && !document.querySelector('.onglets [data-tab="' + id + '"]')){ cible = sec; id = sec.closest('.tabpanel').id.replace('tab-', ''); }
+  if (sec && !document.getElementById('tab-' + id)){ cible = sec; id = sec.closest('.tabpanel').id.replace('tab-', ''); }
   else if (sec && sec.previousElementSibling && sec.previousElementSibling.classList.contains('ec-sec')) cible = sec;
   if (cible) setTimeout(function(){ cible.scrollIntoView({block: 'start'}); }, 80);
-  var trouve = false;
-  document.querySelectorAll('.onglets [role=tab]').forEach(function(b){
-    var on = b.getAttribute('data-tab') === id; if (on) trouve = true;
-    b.setAttribute('aria-selected', on ? 'true' : 'false'); b.classList.toggle('actif', on);
-  });
-  if (!trouve){ var p1 = document.querySelector('.onglets [role=tab]'); id = p1 ? p1.getAttribute('data-tab') : 'synthese';
-                if (arguments.length < 2) return activerOnglet(id, true); }
+  if (!document.getElementById('tab-' + id)){ var p1 = document.querySelector('.tabpanel'); id = p1 ? p1.id.replace('tab-', '') : 'synthese'; }
+  var pan = document.getElementById('tab-' + id), s = pan ? pan.getAttribute('data-sect') : null;
   document.querySelectorAll('.tabpanel').forEach(function(p){ p.hidden = p.id !== 'tab-' + id; });
+  document.querySelectorAll('[role=tab][data-tab]').forEach(function(b){
+    var on = b.getAttribute('data-tab') === id; b.setAttribute('aria-selected', on ? 'true' : 'false'); b.classList.toggle('actif', on);
+  });
+  document.querySelectorAll('.onglets [data-sect]').forEach(function(b){
+    var on = b.getAttribute('data-sect') === s; b.setAttribute('aria-selected', on ? 'true' : 'false'); b.classList.toggle('actif', on);
+  });
+  document.querySelectorAll('.so[data-sect]').forEach(function(x){ x.hidden = x.getAttribute('data-sect') !== s; });
+  if (s){ MEMO[s] = id; ecrire('sect-or', JSON.stringify(MEMO)); }
   onglet = id; ecrire('onglet-or', id);
 }
-document.querySelectorAll('.onglets [role=tab]').forEach(function(b){
+function ouvrirSection(s){
+  var b = document.querySelector('.onglets [data-sect="' + s + '"]'); if (!b) return false;
+  var id = MEMO[s]; if (!id || !document.getElementById('tab-' + id)) id = b.getAttribute('data-premier');
+  activerOnglet(id); return true;
+}
+document.querySelectorAll('[role=tab][data-tab]').forEach(function(b){
   b.addEventListener('click', function(){ activerOnglet(b.getAttribute('data-tab')); });
+});
+document.querySelectorAll('.onglets [data-sect]').forEach(function(b){
+  b.addEventListener('click', function(){ ouvrirSection(b.getAttribute('data-sect')); window.scrollTo({top: 0}); });
 });
 document.addEventListener('keydown', function(ev){
   var t = ev.target.tagName; if (t === 'INPUT' || t === 'TEXTAREA' || ev.metaKey || ev.ctrlKey || ev.altKey) return;
   var n = ev.key === '0' ? 10 : parseInt(ev.key, 10), tabs = document.querySelectorAll('.onglets [role=tab]');
-  if (n >= 1 && n <= tabs.length){ activerOnglet(tabs[n - 1].getAttribute('data-tab'));
-    document.getElementById('analyse').scrollIntoView({block:'start'}); }
+  if (n >= 1 && n <= tabs.length){ tabs[n - 1].click(); }
 });
 document.addEventListener('click', function(ev){
   var a = ev.target.closest('[data-aller]'); if (!a) return;
@@ -1128,7 +1139,7 @@ setInterval(fluxCharges, 1500);
 
 /* Accès pour les autres modules de la page (couche temps réel, journal) */
 window.terminalOr = {ctx: function(){ return CTX; }, px: function(){ return PX; }, ouvert: ouvert,
-  prochain: function(){ return prochain(Date.now()); }, bip: bip, onglet: activerOnglet};
+  prochain: function(){ return prochain(Date.now()); }, bip: bip, onglet: activerOnglet, section: ouvrirSection};
 function bouclePrix(){ majPrix(); setTimeout(bouclePrix, CFG.live ? 60000 : (document.hidden ? 30000 : 20000)); }
 chargerEv(); chargerCtx(); if (!PX.prix) PX.prix = (CTX.trader && CTX.trader.ref) || CTX.prix; prixParDefaut(); majRappel(); affichePrix(); bouclePrix(); activerOnglet(onglet); rendreCarte(); majBoutons(); tick(); setInterval(tick, 1000);
 })();

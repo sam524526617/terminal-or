@@ -245,6 +245,27 @@ table th{font-family:var(--text)}
   .mise>.onglets .fc{min-width:0;margin-right:7px}
   .mise>.contenu{padding:0 10px 40px}
 }
+/* v16 : six sections dans la barre latérale, sous-onglets en haut du contenu */
+@media (min-width:901px){
+.mise{grid-template-columns:210px minmax(0,1fr)}
+.mise>.onglets{gap:3px}
+.mise>.onglets button{padding:11px 10px}
+.mise>.onglets .fc{min-width:52px}
+}
+.so{display:flex;align-items:stretch;gap:0;margin:0 0 20px;border-bottom:1px solid var(--line);position:sticky;top:var(--haut-barre,57px);z-index:20;
+  background:rgba(6,8,12,.97);backdrop-filter:blur(8px);overflow-x:auto;scrollbar-width:none}
+.so::-webkit-scrollbar{display:none}
+.so[hidden]{display:none}
+.so button{display:flex;align-items:center;gap:8px;padding:14px 16px 12px;border:0;border-bottom:2px solid transparent;border-radius:0;background:none;
+  color:var(--mute);font:600 13.5px var(--text);letter-spacing:.01em;white-space:nowrap;cursor:pointer;flex:none}
+.so button:hover{color:var(--ink);background:rgba(126,166,214,.05)}
+.so button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--brass);background:rgba(126,166,214,.07)}
+.so-c{font:700 9.5px var(--mono);letter-spacing:.06em;color:var(--brass);opacity:.75}
+.so button[aria-selected=true] .so-c{opacity:1}
+.so .nv-vz{margin-left:2px}
+.so-maj{margin-left:auto;align-self:center;padding:0 4px 0 18px;font:500 11px var(--mono);font-style:normal;color:#5d6270;white-space:nowrap}
+.mise .tabpanel:not(#tab-accueil){padding-top:0}
+@media (max-width:900px){.so{top:calc(var(--haut-barre,57px) + 44px)}.so button{padding:11px 12px 9px;font-size:13px}.so-maj{display:none}}
 """
 
 JS = r"""
@@ -254,20 +275,22 @@ try { document.body.classList.remove('mode-trader'); localStorage.setItem('mode-
 /* Première visite en v8 : ouvrir la Vue d'ensemble */
 try {
   if (!localStorage.getItem('or-v8')){
-    var b = document.querySelector('.onglets [data-tab="accueil"]'); if (b) b.click();
+    var b = document.querySelector('.onglets [data-sect="accueil"]'); if (b) b.click();
     localStorage.setItem('or-v8', '1');
   }
 } catch(e){}
 /* Barre de commande : un code de fonction puis Entrée ; « / » pour y aller depuis n'importe où */
 var CODES = {GO:'accueil', ACCUEIL:'accueil', MKT:'marches', MARCHES:'marches', DATA:'data', DONNEES:'data', TECH:'technique', FA:'fondamental', FONDA:'fondamental', ANA:'recherche', ANALYSE:'recherche', FUND:'recherche', WEEK:'revue', SEMAINE:'revue', REVUE:'revue', TREND:'tendance', TENDANCE:'tendance', REGIME:'tendance',
-  ECO:'annonces', CAL:'annonces', NEWS:'actus', N:'actus', STAT:'stat', STATS:'stat', WHY:'pourquoi', POURQUOI:'pourquoi', RISK:'salle', CHART:'direct', HEAT:'analyse', LAB:'labo', TAUX:'taux', RATES:'taux', INFL:'inflation', CPI:'inflation', EMPL:'croissance', GDP:'croissance', PIB:'croissance', FX:'dollar', USD:'dollar', RISQ:'risque', LIQ:'liquidite', RES:'resume', RESUME:'resume', OPT:'options', OPTIONS:'options', TRAIN:'entrainement', ENTR:'entrainement', SIM:'entrainement', JRN:'suivi', JOURNAL:'suivi'};
+  ECO:'annonces', CAL:'annonces', NEWS:'actus', N:'actus', STAT:'stat', STATS:'stat', WHY:'pourquoi', POURQUOI:'pourquoi', RISK:'salle', CHART:'direct', HEAT:'analyse', LAB:'labo', TAUX:'taux', RATES:'taux', INFL:'inflation', CPI:'inflation', EMPL:'croissance', GDP:'croissance', PIB:'croissance', FX:'dollar', USD:'dollar', RISQ:'risque', LIQ:'liquidite', RES:'technique', RESUME:'technique', OPT:'options', OPTIONS:'options', TRAIN:'entrainement', ENTR:'entrainement', SIM:'entrainement', JRN:'suivi', JOURNAL:'suivi'};
+var SECTS = {TRADE:'trading', TRADING:'trading', OR:'or', GOLD:'or', MACRO:'macro', AGENDA:'agenda', STRAT:'strategie', STRATEGIE:'strategie'};
 var cmd = document.getElementById('cmd');
 function aller(code){
   var T = window.terminalOr; if (T && T.commande && T.commande(code)) return true;   /* AL 4100, CALC, AIDE */
-  var id = CODES[(code || '').trim().toUpperCase()];
+  var k = (code || '').trim().toUpperCase();
+  if (SECTS[k] && T && T.section){ T.section(SECTS[k]); window.scrollTo({top: 0}); return true; }
+  var id = CODES[k];
   if (!id) return false;
-  var b = document.querySelector('.onglets [data-tab="' + id + '"]');
-  if (b){ b.click(); window.scrollTo({top: 0}); return true; }
+  if (T && T.onglet && document.getElementById('tab-' + id)){ T.onglet(id); window.scrollTo({top: 0}); return true; }
   if (T && T.onglet && document.getElementById('sec-' + id)){ T.onglet(id); return true; }   /* rubrique d'un écran : MKT, DATA, STAT, NEWS, LAB */
   return false;
 }

@@ -64,6 +64,7 @@ import salle  # salle des marchés : squawk, sentiment de risque, force des acti
 import pourquoi  # rubrique « Pourquoi l'or bouge » : l'explication de chaque séance
 import stats  # fonction STAT : statistiques de séance (probabilités de base)
 import revue  # revue de la semaine (WEEK)
+import volets  # volets à l'intérieur d'une rubrique (troisième niveau de rangement)
 import regime  # régime de marché de l'or : tendance, range, transition, volatilité
 import tendance  # suivi de tendance (TREND) : signal en direct + vrais chiffres du backtest
 import graphique  # graphique maison : bougies et tracés enregistrés
@@ -5068,10 +5069,10 @@ def contenus_onglets(data, a, ia):
         "stat": stats.bloc_stat(a.get("stat")),
         "analyse": (f'<div class="ec-salle">{salle.bloc_liquidite(salle.liquidite(data.get("intraday"), AJUST))}{salle.bloc_saison(salle.saison(data.get("saison"), maintenant()))}</div>'
                     f'<div style="margin-top:10px">{salle.bloc_heatmap(salle.heatmap(y))}</div>'),
-        "fondamental": (note_ia(ia) + (fondamental.bloc_html(a["fonda"], "") if a.get("fonda") else "")
-                        + '<details class="fd-plus"><summary>Graphiques longs, corrélations et devises</summary>'
-                        + bloc_graphiques(y, f, data["cot"], a) + f'<section>{bloc_correlations(a)}</section>'
-                        + bloc_devises(a) + '</details>'),
+        "fondamental": volets.volets("fa", [
+            ("Note de l'analyste", note_ia(ia)),
+            ("Lecture fondamentale", fondamental.bloc_html(a["fonda"], "") if a.get("fonda") else ""),
+            ("Graphiques longs et corrélations", bloc_graphiques(y, f, data["cot"], a) + f'<section>{bloc_correlations(a)}</section>' + bloc_devises(a))]),
         "recherche": recherche.bloc(a.get("recherche")),
         "revue": revue.bloc(a.get("revue")),
         "tendance": (regime.bloc(a.get("regime_or")) if ACTIF["sym"] == "XAU/USD" else "") + tendance.bloc(a.get("tendance")),
@@ -5093,18 +5094,23 @@ def contenus_onglets(data, a, ia):
     }
 
 
-# v10 : cinq écrans, dans l'ordre de la méthode. Chaque écran regroupe plusieurs rubriques (code de fonction, titre).
-GROUPES = [
-    ("", [("accueil", "GO", "Vue d'ensemble")]),
-    ("Macroéconomie", [("taux", "TAUX", "Taux d'intérêt"), ("inflation", "INFL", "Inflation"), ("croissance", "EMPL", "Croissance et emploi"),
-                       ("dollar", "FX", "Dollar et devises"), ("risque", "RISQ", "Risque et crédit"), ("liquidite", "LIQ", "Liquidité"),
-                       ("marches", "MKT", "Marchés"), ("annonces", "ECO", "Agenda économique"), ("actus", "NEWS", "Actualités")]),
-    ("Or", [("recherche", "ANA", "Analyse fondamentale"), ("revue", "WEEK", "Revue de la semaine"), ("tendance", "TREND", "Régime et tendance"), ("pourquoi", "WHY", "Pourquoi l'or bouge"), ("fondamental", "FA", "Analyste et fondamental"), ("salle", "RISK", "Sentiment et Fed"),
-            ("data", "DATA", "Positionnement"), ("options", "OPT", "Carte des options")]),
-    ("Technique", [("direct", "CHART", "Graphiques"), ("resume", "RES", "Résumé technique"), ("technique", "TECH", "Structure et zones"),
-                   ("analyse", "HEAT", "Liquidité et saison"), ("stat", "STAT", "Statistiques de séance")]),
-    ("Outils", [("suivi", "JRN", "Journal et plan"), ("entrainement", "TRAIN", "Apprendre et s'entraîner"), ("labo", "LAB", "Stratégies testées")]),
+# v16 : navigation à deux niveaux. La barre latérale ne montre que six sections ; chaque section a ses sous-onglets
+# (code de fonction, titre) affichés en haut du contenu.
+SECTIONS = [
+    ("accueil", "GO", "Vue d'ensemble", [("accueil", "GO", "Vue d'ensemble")]),
+    ("trading", "TRADE", "Trading", [("direct", "CHART", "Graphique et niveaux"), ("technique", "TECH", "Technique et zones"), ("analyse", "HEAT", "Liquidité et saisons"),
+                                     ("stat", "STAT", "Statistiques de séance"), ("options", "OPT", "Carte des options")]),
+    ("or", "OR", "L'or", [("recherche", "ANA", "Analyse fondamentale"), ("pourquoi", "WHY", "Pourquoi l'or bouge"),
+                          ("revue", "WEEK", "Revue de la semaine"), ("salle", "RISK", "Sentiment et Fed"),
+                          ("data", "DATA", "Positionnement"), ("fondamental", "FA", "Analyste")]),
+    ("macro", "MACRO", "Macroéconomie", [("taux", "TAUX", "Taux"), ("inflation", "INFL", "Inflation"), ("croissance", "EMPL", "Emploi et croissance"),
+                                         ("dollar", "FX", "Dollar"), ("risque", "RISQ", "Risque et crédit"), ("liquidite", "LIQ", "Liquidité"),
+                                         ("marches", "MKT", "Marchés")]),
+    ("agenda", "ECO", "Agenda et actualités", [("annonces", "ECO", "Agenda économique"), ("actus", "NEWS", "Actualités")]),
+    ("strategie", "STRAT", "Stratégie", [("tendance", "TREND", "Régime et tendance"), ("labo", "LAB", "Stratégies testées"),
+                                         ("suivi", "JRN", "Journal et plan"), ("entrainement", "TRAIN", "S'entraîner")]),
 ]
+GROUPES = [(titre, rr) for _s, _c, titre, rr in SECTIONS]      # compatibilité (tests, commandes)
 ECRANS = [(cle, code, titre, [(cle, code, titre)]) for _g, rr in GROUPES for cle, code, titre in rr]   # compatibilité
 
 
@@ -5142,6 +5148,7 @@ def bloc_ecrans(data, a, ia, accueil):
            '<input id="cmd" list="cmd-liste" autocomplete="off" spellcheck="false" placeholder="TAUX, INFL, GO…" '
            'aria-describedby="cmd-aide"><span id="cmd-aide" class="cmd-aide">touche / puis Entrée</span></form>')
     nav += ('<datalist id="cmd-liste">' + "".join(f'<option value="{c}">{esc(t)}</option>' for _g, rr in GROUPES for _r, c, t in rr)
+            + "".join(f'<option value="{c}">{esc(t)} (section)</option>' for _s, c, t, _r in SECTIONS[1:] if c not in ("ECO",))
             + '<option value="AL 4000">Alerte de prix</option><option value="CALC">Calculateur de position</option><option value="AIDE">Aide</option></datalist>')
     panneaux = ""
     y_, f_ = data.get("yahoo") or {}, data.get("fred") or {}
@@ -5161,40 +5168,46 @@ def bloc_ecrans(data, a, ia, accueil):
     if rr_:
         valeurs["recherche"] = f'<span class="nv-v{" up" if rr_["score"] >= 10 else " down" if rr_["score"] <= -10 else ""}">{rr_["score"]:+.0f}</span>'.replace("-", "−")
     maj_ = maintenant()
-    for groupe, rubriques in GROUPES:
-        if groupe:
-            nav += f'<div class="nv-g" role="presentation">{esc(groupe)}</div>'
+    sous = ""
+    for sect, code_s, titre_s, rubriques in SECTIONS:
+        nav += (f'<button type="button" role="tab" data-sect="{sect}" data-premier="{rubriques[0][0]}" aria-selected="false" title="{esc(titre_s)}">'
+                f'<span class="fc">{code_s}</span><span class="nv-t">{esc(titre_s)}</span></button>')
+        if len(rubriques) > 1:      # barre de sous-onglets de la section, une seule fois (ses valeurs sont des zones rafraîchies)
+            sous += (f'<div class="so" data-sect="{sect}" role="tablist" aria-label="{esc(titre_s)}" hidden>'
+                     + "".join(f'<button type="button" role="tab" data-tab="{r}" aria-selected="false"><span class="so-c">{c}</span>'
+                               f'<span class="so-t">{esc(t)}</span><span class="nv-vz" data-zone="nv-{r}">{valeurs.get(r, "")}</span></button>'
+                               for r, c, t in rubriques)
+                     + f'<em class="so-maj" data-zone="so-maj-{sect}">données de {maj_:%H:%M}</em></div>')
         for r, c, t in rubriques:
-            nav += (f'<button type="button" role="tab" data-tab="{r}" aria-selected="false" title="{esc(t)}">'
-                    f'<span class="fc">{c}</span><span class="nv-t">{esc(t)}</span><span class="nv-vz" data-zone="nv-{r}">{valeurs.get(r, "")}</span></button>')
             if r == "accueil":      # chaque bloc de la vue d'ensemble a sa propre zone ; le graphique en direct n'en a pas
-                panneaux += f'<div class="tabpanel" id="tab-accueil" role="tabpanel" aria-label="{esc(t)}">{contenus["accueil"]}</div>'
+                panneaux += f'<div class="tabpanel" id="tab-accueil" data-sect="accueil" role="tabpanel" aria-label="{esc(t)}">{contenus["accueil"]}</div>'
                 continue
+            if r == "technique" and contenus.get("resume"):     # le résumé technique ouvre la rubrique technique
+                contenus[r] = contenus["resume"] + (contenus.get(r) or "")
             if not contenus.get(r):
                 contenu, vide = f'<p class="vide">Rubrique indisponible pour le moment : données manquantes.</p>', True
             else:
                 contenu, vide = contenus[r], False
-            macro_ = r in ("taux", "inflation", "croissance", "dollar", "risque", "liquidite", "recherche")
-            tete = "" if macro_ else f'<div class="ec-titre"><span class="fc">{c}</span><h2>{esc(t)}</h2></div>'
             avant = apres = ""
             if r == "suivi" and journal is not None and not vide:      # saisie des vrais trades, jamais effacée par le robot
                 avant = journal.bloc_journal()
-                contenu = f'<h2 class="jr-sep">Le plan rejoué sur 60 jours</h2>{contenu}'
             if r == "direct":       # hors zone rafraîchie : sinon le graphique est rechargé et tes tracés disparaissent
-                avant = graphique.bloc() + bloc_graphique_direct()
+                avant = volets.volets("chart", [("Graphique maison (tes tracés restent)", graphique.bloc()),
+                                                ("TradingView", bloc_graphique_direct())])
                 contenu = bloc_niveaux_cles(niveaux_cles(a)) + contenu   # dans la zone : se met à jour à chaque rafraîchissement
             if r == "annonces":
                 apres = (f'<details class="on-plus"><summary>Calendrier en direct (TradingView)</summary>'
                          f'<div class="tv-cal">{cal_tv}</div></details>')
             if r == "entrainement":      # manche en cours et score : hors des zones rafraîchies
-                corps = f'<div class="ec-sec" id="sec-{r}">{tete}{contenu}</div>'
+                corps = f'<div class="ec-sec" id="sec-{r}">{contenu}</div>'
+            elif r == "suivi" and avant:     # deux volets : ton journal (jamais rafraîchi) et le plan rejoué (rafraîchi)
+                corps = (f'<div class="ec-sec" id="sec-{r}">' + volets.volets("jrn", [("Mon journal", avant),
+                         ("Le plan et son rejeu", f'<div data-zone="t-{r}">{contenu}</div>')]) + '</div>')
             else:
-                corps = f'<div class="ec-sec" id="sec-{r}">{tete}{avant}<div data-zone="t-{r}">{contenu}</div>{apres}</div>'
-            fil_ = (f'<div class="nv-fil"><span>{esc(groupe)}</span><i>›</i><b>{esc(t)}</b><span class="fc">{c}</span>'
-                    f'<em data-zone="fil-{r}">données de {maj_:%H:%M}</em></div>')
-            panneaux += f'<div class="tabpanel" id="tab-{r}" role="tabpanel" aria-label="{esc(t)}" hidden>{fil_}{corps}</div>'
+                corps = f'<div class="ec-sec" id="sec-{r}">{avant}<div data-zone="t-{r}">{contenu}</div>{apres}</div>'
+            panneaux += f'<div class="tabpanel" id="tab-{r}" data-sect="{sect}" role="tabpanel" aria-label="{esc(t)}" hidden>{corps}</div>'
     return (f'<div class="mise"><nav class="onglets" id="analyse" role="tablist" aria-orientation="vertical" aria-label="Rubriques">{nav}</nav>'
-            f'<div class="contenu">{panneaux}<div data-zone="sources">{bloc_sources()}</div></div></div>')
+            f'<div class="contenu">{sous}{panneaux}<div data-zone="sources">{bloc_sources()}</div></div></div>')
 
 
 def titre_verdict(a):
@@ -5247,11 +5260,11 @@ def rendre_html(data, a, brief, ia=None, watch_min=None, site=False):
                f'family=Barlow+Semi+Condensed:wght@400;500;600;700&display=swap" rel="stylesheet">') +
             f'<style>{CSS}{decision.CSS if decision is not None else ""}{fondamental.CSS if fondamental is not None else ""}{onglets.CSS if onglets is not None else ""}{CSS_FIL}{entrainement.CSS}{macro.CSS}{recherche.CSS}.ps-tvlien{{margin-left:auto;font:600 11.5px var(--mono);color:var(--brass);text-decoration:none;border:1px solid var(--brass);padding:3px 8px;white-space:nowrap}}.ps-tvlien:hover{{background:var(--brass);color:#000}}.ps-tvnote{{margin:4px 0 6px;font-size:12px;color:var(--mute)}}.ps-tv .ps-tete{{flex-wrap:wrap;row-gap:6px}}@media (max-width:900px){{.ps-tvlien{{margin-left:0;white-space:normal}}.ps-tv .ps-mini{{flex-basis:100%}}}}.on-3col{{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}}.on-3col h3{{font:700 12px var(--titre);letter-spacing:.14em;text-transform:uppercase;color:var(--brass);margin:0 0 6px}}.on-liens{{list-style:none;margin:0;padding:0}}.on-liens li{{padding:6px 0;border-bottom:1px solid var(--band2);font-size:13.5px}}.on-liens a{{color:var(--ink);text-decoration:none}}.on-liens a:hover{{color:var(--brass)}}@media (max-width:900px){{.on-3col{{grid-template-columns:minmax(0,1fr)}}}}{options.CSS}{labo.CSS if labo is not None else ""}{CSS_NIVEAUX}'
             f'.fd-plus summary{{cursor:pointer;font:600 15px var(--cond);padding:10px 0;color:var(--brass)}}'
-            f'{theme.CSS if pro else ""}{poste.CSS if (pro and poste is not None) else ""}{marches.CSS if (pro and marches is not None) else ""}{donnees.CSS if (pro and donnees is not None) else ""}{eco.CSS if (pro and eco is not None) else ""}{direct.CSS if (pro and direct) else ""}{stats.CSS if (pro and stats) else ""}{journal.CSS if (pro and journal) else ""}{graphique.CSS if pro else ""}{revue.CSS if pro else ""}{tendance.CSS if pro else ""}{regime.CSS if pro else ""}{analyste.CSS if (pro and analyste) else ""}{pourquoi.CSS if (pro and pourquoi) else ""}{salle.CSS if (pro and salle) else ""}{ecran.CSS if (pro and ecran) else ""}.jr-sep{{margin-top:8px}}</style></head><body>{corps}'
+            f'{theme.CSS if pro else ""}{poste.CSS if (pro and poste is not None) else ""}{marches.CSS if (pro and marches is not None) else ""}{donnees.CSS if (pro and donnees is not None) else ""}{eco.CSS if (pro and eco is not None) else ""}{direct.CSS if (pro and direct) else ""}{stats.CSS if (pro and stats) else ""}{journal.CSS if (pro and journal) else ""}{graphique.CSS if pro else ""}{revue.CSS if pro else ""}{tendance.CSS if pro else ""}{regime.CSS if pro else ""}{volets.CSS if pro else ""}{analyste.CSS if (pro and analyste) else ""}{pourquoi.CSS if (pro and pourquoi) else ""}{salle.CSS if (pro and salle) else ""}{ecran.CSS if (pro and ecran) else ""}.jr-sep{{margin-top:8px}}</style></head><body>{corps}'
             f'<script>{JS.replace("__CFG__", cfg)}</script>'
             f'{"<script>" + decision.JS + "</script>" if decision is not None else ""}'
             f'{"<script>" + onglets.JS + "</script>" if onglets is not None else ""}'
-            f'{"<script>" + theme.JS + "</script>" if pro else ""}'
+            f'{"<script>" + theme.JS + volets.JS + "</script>" if pro else ""}'
             f'{"<script>" + direct.JS + "</script>" if (pro and direct) else ""}'
             f'{"<script>" + journal.JS + "</script>" if (pro and journal) else ""}'
             f'{"<script>" + graphique.JS + "</script>" if pro else ""}'
