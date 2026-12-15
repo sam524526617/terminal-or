@@ -597,7 +597,7 @@ T.commande = function(txt){
   var c = String(txt || '').trim().toUpperCase().replace(/\s+/g, ' '), m;
   if (!c) return false;
   if ((m = c.match(/^(AL|ALERTE|ALERT)\s+(.+)$/))) return ajouterAlerte(nombre(m[2]));
-  if (/^(AL|ALERTE|ALERT)$/.test(c)){ var b = document.querySelector('.onglets [data-sect="accueil"]'); if (b) b.click();
+  if (/^(AL|ALERTE|ALERT)$/.test(c)){ if (window.terminalOr && window.terminalOr.onglet) window.terminalOr.onglet('direct');
     var i = $('#dx-al-prix'); if (i){ i.scrollIntoView({block: 'center'}); setTimeout(function(){ i.focus(); }, 50); } return true; }
   if ((m = c.match(/^CALC(?:\s+(.+))?$/))){ ouvrirCalc(m[1] ? m[1].split(' ') : null); return true; }
   if (/^(AIDE|HELP|\?|H)$/.test(c)){ ouvrir('dx-aide'); return true; }

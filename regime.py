@@ -200,7 +200,75 @@ def bloc(R):
             '</div>')
 
 
+COUL = {"hausse": "#3ecf8e", "baisse": "#f0616d", "range": "#7ea6d6", "transition": "#5a6170"}
+
+
+def panneau_accueil(jb, ajust=0.0, R=None, n=130):
+    """Graphique de la vue d'ensemble : le prix des 6 derniers mois, ses moyennes 50 et 200 jours, et le régime jour par jour
+    en fond coloré (vert : tendance haussière, rouge : baissière, bleu : range, gris : transition)."""
+    if jb is None or getattr(jb, "empty", True) or len(jb) < 120:
+        return '<p class="ws-vide">Historique quotidien insuffisant.</p>'
+    M = mesures(jb).tail(n)
+    if len(M) < 30:
+        return '<p class="ws-vide">Historique quotidien insuffisant.</p>'
+    W, H, g, d, hh, b = 460, 300, 6, 46, 8, 22
+    c, s50, s200 = M["close"] + ajust, M["sma50"] + ajust, M["sma200"] + ajust
+    lo = float(np.nanmin([c.min(), s50.min(), s200.min() if s200.notna().any() else c.min()]))
+    hi = float(np.nanmax([c.max(), s50.max(), s200.max() if s200.notna().any() else c.max()]))
+    pad = (hi - lo) * 0.06 or 1
+    lo, hi = lo - pad, hi + pad
+    k = len(M)
+    X = lambda i: g + (W - g - d) * i / (k - 1)
+    Y = lambda v: hh + (H - hh - b) * (1 - (v - lo) / (hi - lo))
+    pas = (W - g - d) / (k - 1)
+    bandes = "".join(f'<rect x="{X(i) - pas / 2:.1f}" y="{hh}" width="{pas + .8:.1f}" height="{H - hh - b}" fill="{COUL[r]}" opacity=".16"/>'
+                     for i, r in enumerate(M["regime"]))
+
+    def ligne(serie, attrs):
+        pts = " ".join(f"{X(i):.1f},{Y(v):.1f}" for i, v in enumerate(serie) if np.isfinite(v))
+        return f'<polyline points="{pts}" fill="none" {attrs}/>' if pts else ""
+    axes = ""
+    for v in np.linspace(lo + pad, hi - pad, 4):
+        axes += (f'<line x1="{g}" x2="{W - d}" y1="{Y(v):.1f}" y2="{Y(v):.1f}" stroke="rgba(255,255,255,.06)"/>'
+                 f'<text x="{W - d + 4}" y="{Y(v) + 3:.1f}" fill="#7d8492" font-size="9.5" font-family="var(--mono)">{fr(v, 0)}</text>')
+    mois, vu = "", set()
+    for i, t in enumerate(M.index):
+        if t.day <= 7 and (t.year, t.month) not in vu and 4 < i < k - 4:
+            vu.add((t.year, t.month))
+            mois += f'<text x="{X(i):.1f}" y="{H - 6}" fill="#7d8492" font-size="9.5" text-anchor="middle" font-family="var(--mono)">{MOIS[t.month - 1]}</text>'
+    der = f'<circle cx="{X(k - 1):.1f}" cy="{Y(float(c.iloc[-1])):.1f}" r="3" fill="#e8ecf2"/>'
+    svg = (f'<svg class="rg-svg" viewBox="0 0 {W} {H}" preserveAspectRatio="xMidYMid meet" role="img" '
+           f'aria-label="Prix de l\'or sur 6 mois, moyennes 50 et 200 jours, régime de marché en fond">{bandes}{axes}'
+           + ligne(s200, 'stroke="#8a8f99" stroke-width="1.2" stroke-dasharray="2 3"')
+           + ligne(s50, 'stroke="#d6be78" stroke-width="1.3" stroke-dasharray="5 3"')
+           + ligne(c, 'stroke="#e8ecf2" stroke-width="1.6"') + der + mois + '</svg>')
+    rep = M["regime"].value_counts(normalize=True) * 100
+    leg = "".join(f'<span><i style="background:{COUL[r]}"></i>{LIB[r]} {fr(float(rep.get(r, 0)), 0)} %</span>'
+                  for r in ("hausse", "transition", "range", "baisse"))
+    var6 = (float(c.iloc[-1]) / float(c.iloc[0]) - 1) * 100
+    tete = ""
+    if R:
+        cl = {"hausse": "up", "baisse": "down"}.get(R["regime"], "flat")
+        tete = (f'<div class="rga-t"><b class="{cl}">{esc(R["lib"])}</b><span>depuis le {esc(R["depuis"])} · ADX {fr(R["adx"], 0)} · '
+                f'volatilité {esc(R["vol_lib"])}</span><em class="{"up" if var6 > 0 else "down"}">{fr(var6, 1, True)} % sur 6 mois</em></div>')
+    return (f'<div class="rga">{tete}<div class="rga-g">{svg}</div>'
+            f'<div class="rga-l"><span><i class="ln"></i>prix</span><span><i class="ln m50"></i>moy. 50 j</span><span><i class="ln m200"></i>moy. 200 j</span></div>'
+            f'<div class="rga-l rga-r">{leg}</div></div>')
+
+
 CSS = """
+/* Régime : graphique de la vue d'ensemble */
+.ws-rg .ws-b{display:flex;flex-direction:column}
+.rga{display:flex;flex-direction:column;gap:6px;height:100%;min-height:0}
+.rga-t{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
+.rga-t b{font:700 17px var(--titre);letter-spacing:.03em} .rga-t b.up{color:#3ecf8e} .rga-t b.down{color:#f0616d}
+.rga-t span{font-size:11.5px;color:var(--mute)} .rga-t em{margin-left:auto;font:600 11.5px var(--mono);font-style:normal}
+.rga-t em.up{color:var(--up)} .rga-t em.down{color:var(--down)}
+.rga-g{flex:1;min-height:0;display:flex} .rga-g svg{width:100%;height:100%;display:block}
+.rga-l{display:flex;flex-wrap:wrap;gap:4px 12px;font:500 10.5px var(--mono);color:var(--mute)}
+.rga-l i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.rga-l i.ln{width:14px;height:0;border-top:2px solid #e8ecf2;border-radius:0;vertical-align:3px}
+.rga-l i.m50{border-top:2px dashed #d6be78} .rga-l i.m200{border-top:2px dotted #8a8f99}
 /* Régime de marché */
 .mc.rg{margin-bottom:22px}
 .rg .rg-tete{display:flex;flex-direction:column;gap:2px;margin-bottom:10px}

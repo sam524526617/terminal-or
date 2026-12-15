@@ -7,7 +7,7 @@ En tête, « À retenir maintenant » : le mouvement du jour et son moteur, le d
 le prochain risque. Puis, rangée par rangée :
 
   Graphique en direct (large)                           | Décision du plan
-  Pourquoi l'or bouge     | Niveaux en direct           | Agenda · sessions
+  Pourquoi l'or bouge     | Régime de l'or (6 mois)     | Agenda · sessions
   Fil d'actualités (squawk)                             | Marchés · risque, force, Fed
   ---------------------------- barre d'état (données, contrat, marché) ----------------------------
 """
@@ -302,15 +302,18 @@ def bloc(a, data, ajust, compte, statut, note_ia, echelle, sante_html, salle, de
     if not dz or dz.get("erreur"):
         return ""
     y, f = data["yahoo"], data["fred"]
-    niv = panneau("niv", "Niveaux en direct", echelle, "", "Les niveaux du plan, de la séance et tes alertes, triés autour "
-                  "du prix en direct. Une alerte sonne quand le prix en franchit un.", zone=False)
+    import regime
+    rg = panneau("rg", "Régime de l'or · 6 mois", regime.panneau_accueil((data.get("intraday") or {}).get("jours"), ajust, a.get("regime_or")),
+                 '<a href="#analyse" data-aller="tendance">détail ›</a>',
+                 "Le prix des 6 derniers mois avec ses moyennes 50 et 200 jours. Le fond coloré montre le régime de chaque séance : "
+                 "vert tendance haussière, rouge tendance baissière, bleu range, gris transition. Une lecture du passé récent, pas une prévision.")
     return (f'<div class="vo" id="ws">'
             f'<div class="vo-br" data-zone="ws-brief">{briefing(a, dz, data.get("cal"), now)}</div>'
             + (f'<div class="vo-pl" data-zone="ws-pouls">{pouls}</div>' if pouls else "") +
             f'<div class="vo-gr">{p_graphique(dz, decision, graph_tv)}</div>'
             f'<div class="vo-dec">{p_decision(dz, statut, compte, note_ia)}</div>'
             f'<div class="vo-pq">{p_pourquoi(a.get("pourquoi"))}</div>'
-            f'<div class="vo-niv">{niv}</div>'
+            f'<div class="vo-niv">{rg}</div>'
             f'<div class="vo-ag">{p_agenda(data.get("cal"), now)}</div>'
             f'<div class="vo-sq ws-c1"><div class="ws-sq" data-zone="ws-sq">{squawk_html}</div></div>'
             f'<div class="vo-mk">{p_marche(salle, y, f, a.get("fedwatch"))}</div>'

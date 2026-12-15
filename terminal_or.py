@@ -5194,6 +5194,8 @@ def bloc_ecrans(data, a, ia, accueil):
             if r == "direct":       # hors zone rafraîchie : sinon le graphique est rechargé et tes tracés disparaissent
                 avant = volets.volets("chart", [("Graphique maison (tes tracés restent)", graphique.bloc()),
                                                 ("TradingView", bloc_graphique_direct())])
+                if direct is not None and v7(a):     # niveaux en direct et alertes de prix (retirés de la vue d'ensemble)
+                    avant += f'<div class="dr-niv">{direct.carte_echelle()}</div>'
                 contenu = bloc_niveaux_cles(niveaux_cles(a)) + contenu   # dans la zone : se met à jour à chaque rafraîchissement
             if r == "annonces":
                 apres = (f'<details class="on-plus"><summary>Calendrier en direct (TradingView)</summary>'
