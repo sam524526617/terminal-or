@@ -71,29 +71,47 @@ def _fred(code):
             time.sleep(8 * (essai + 1))
 
 
-def charger(debut):
-    """Renvoie (D : OHLC quotidien de l'or, y : séries Yahoo, f : séries FRED), tous alignés en date normalisée."""
+def _close(df, tk):
+    """Clôture d'un ticker depuis un yf.download multi-tickers (ou simple)."""
+    if df is None or len(df) == 0:
+        return None
+    if isinstance(df.columns, pd.MultiIndex):
+        for a, b in ((tk, "Close"), ("Close", tk)):
+            if (a, b) in df.columns:
+                c = df[(a, b)]
+                break
+        else:
+            return None
+    else:
+        c = df["Close"]
+    c = c.dropna()
+    c.index = pd.DatetimeIndex(c.index).tz_localize(None).normalize()
+    return c[~c.index.duplicated(keep="last")]
+
+
+def charger(debut, periode="10y"):
+    """Renvoie (D : OHLC quotidien de l'or, y : séries Yahoo, f : séries FRED). On télécharge par `period` (comme le
+    terminal en direct) et sans fils parallèles : la méthode `start=` et le cache multi-fils cassent sur certaines
+    versions de yfinance."""
     import yfinance as yf
-    deb = str(pd.Timestamp(debut) - pd.Timedelta(days=90))
-    brut = yf.download(list(YF_TICKERS.values()), start=deb, progress=False, auto_adjust=False, group_by="ticker")
+    brut = yf.download(list(YF_TICKERS.values()), period=periode, progress=False, auto_adjust=False, threads=False)
     y = {}
     for cle, tk in YF_TICKERS.items():
-        try:
-            c = brut[tk]["Close"].dropna()
-            c.index = pd.DatetimeIndex(c.index).tz_localize(None).normalize()
-            y[cle] = c[~c.index.duplicated(keep="last")]
-        except Exception as e:
-            log(f"  Yahoo {tk} absent : {e}")
-    for cle in ("us10",):
-        if cle in y and y[cle].iloc[-1] > 20:
-            y[cle] = y[cle] / 10
+        c = _close(brut, tk)
+        if c is not None and len(c) > 200:
+            y[cle] = c
+        else:
+            log(f"  Yahoo {tk} absent ou trop court")
+    if "us10" in y and y["us10"].iloc[-1] > 20:        # ^TNX cote le taux ×10
+        y["us10"] = y["us10"] / 10
     # OHLC de l'or pour l'exécution
-    g = yf.download("GC=F", start=deb, progress=False, auto_adjust=False)
-    D = g.xs("GC=F", axis=1, level=1) if isinstance(g.columns, pd.MultiIndex) else g
-    D = D.rename(columns=str.lower)[["open", "high", "low", "close"]].dropna()
+    g = yf.download("GC=F", period=periode, progress=False, auto_adjust=False, threads=False)
+    if isinstance(g.columns, pd.MultiIndex):
+        g.columns = g.columns.get_level_values(0)
+    D = g.rename(columns=str.lower)[["open", "high", "low", "close"]].dropna()
     D.index = pd.DatetimeIndex(D.index).tz_localize(None).normalize()
     D = D[~D.index.duplicated(keep="last")]
-    D = D[D.index.weekday < 5]
+    D = D[(D.index.weekday < 5) & (D.index >= pd.Timestamp(debut))]
     f = {}
     for cle, code in FRED_CODES.items():
         try:
