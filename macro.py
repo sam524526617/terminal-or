@@ -257,8 +257,8 @@ def page(code, titre, intro, kpis, cartes, lecture, sources):
     cartes = combler(cartes)
     return (f'<div class="mc"><header class="mc-tete"><span class="fc">{esc(code)}</span><div><h2>{esc(titre)}</h2>'
             f'<p>{intro}</p></div></header>'
-            f'<div class="mc-kpis">{"".join(kpis)}</div>'
             f'<div class="mc-lecture"><b>Ce qu\'il faut retenir</b>{lecture}</div>'
+            f'<div class="mc-kpis">{"".join(kpis)}</div>'
             f'<div class="mc-grille">{"".join(cartes)}</div>'
             f'<p class="mc-src">Sources : {esc(sources)}.</p></div>')
 
@@ -598,7 +598,12 @@ CSS = """
 .mc-tete .fc{margin-top:5px;font:700 11px var(--mono);color:var(--brass);background:rgba(126,166,214,.1);border:1px solid rgba(126,166,214,.35);border-radius:2px;padding:2px 6px;letter-spacing:.04em}
 .mc-tete h2{font:700 26px var(--titre);letter-spacing:.06em;text-transform:uppercase;color:var(--ink);margin:0}
 .mc-tete p{margin:4px 0 0;color:var(--mute);font-size:14px;line-height:1.5;max-width:900px}
-.mc-kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:8px}
+/* le sous-onglet donne déjà le titre : l'en-tête se réduit à une ligne d'explication */
+.mise .mc-tete{padding:0 0 10px}
+.mise .mc-tete>.fc,.mise .mc-tete h2{display:none}
+.mise .mc-tete p{margin:0;font-size:13px;color:var(--mute)}
+.mise .mc-lecture{margin:0 0 14px!important}
+.mc-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:8px}
 .mc-kpi{position:relative;background:linear-gradient(180deg,#0d0f13,#090a0d);border:1px solid var(--line);border-radius:2px;padding:12px 14px;display:flex;flex-direction:column;gap:3px;min-width:0}
 .mc-kpi .k{font:600 10.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--mute);line-height:1.35}
 .mc-kpi b{font:700 26px var(--mono);letter-spacing:-.02em;color:var(--ink)}

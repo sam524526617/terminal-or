@@ -1712,6 +1712,15 @@ def carte_confiance(R):
             f'il incline les probabilités, et seulement sur beaucoup de trades.</p></div>')
 
 
+def phrases(texte):
+    """Le verdict en phrases courtes : la première en tête, les suivantes en liste, plus lisible qu'un bloc."""
+    import re
+    morceaux = [m.strip() for m in re.split(r"(?<=[.!?])\s+(?=[A-ZÉÈÀÂÎÔÛ<])", texte or "") if m.strip()]
+    if len(morceaux) <= 1:
+        return f"<p>{texte}</p>"
+    return f'<p class="rf-tete">{morceaux[0]}</p><ul class="rf-phr">' + "".join(f"<li>{m}</li>" for m in morceaux[1:]) + "</ul>"
+
+
 def bloc(R):
     if not R or not R.get("analyses"):
         return ('<section><h2>Analyse fondamentale</h2><p class="pourquoi">Pas assez de données pour l\'instant : '
@@ -1731,7 +1740,7 @@ def bloc(R):
             f'<b>{R["label"]}</b><em>{fr(sc, 0, True)}</em>{jauge}'
             f'<div class="rf-mini"><span>Conviction <b>{R["conviction"]:.0f} %</b></span><span>Cohérence <b>{R["accord"] * 100:.0f} %</b></span>'
             f'<span>Horizon <b>jours à semaines</b></span></div></div>'
-            f'<div class="rf-syn"><p>{R["synthese"]}</p>{qh}</div></div>')
+            f'<div class="rf-syn">{phrases(R["synthese"])}{qh}</div></div>')
     # thèmes
     th = "".join(
         f'<button type="button" class="rf-th" onclick="var e=document.getElementById(\'rf-{t["cle"]}\');if(e)e.scrollIntoView({{behavior:\'smooth\',block:\'start\'}})">'
@@ -1850,6 +1859,9 @@ def bloc(R):
 
 
 CSS = """
+.rf-tete{font-size:15px;margin:0 0 8px}
+.rf-phr{margin:0 0 6px;padding-left:18px;font-size:13.5px;line-height:1.55;color:var(--steel)}
+.rf-phr li{margin:2px 0}
 .rf .k{font:600 10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--mute)}
 .rf-conf{margin:0 0 14px;padding:14px 16px;border:1px solid var(--line);border-radius:10px;background:var(--panel);border-left:3px solid var(--steel)}
 .rf-conf-up{border-left-color:var(--up)} .rf-conf-down{border-left-color:var(--down)} .rf-conf-flat{border-left-color:var(--amber)}

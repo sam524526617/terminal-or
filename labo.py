@@ -51,6 +51,43 @@ def bandeau(lab):
             f'qu\'une stratégie n\'est pas validée. <a href="#analyse" data-aller="labo">Voir le labo</a></div>')
 
 
+RECAP = Path(__file__).resolve().parent / "backtest" / "recap_2ans_resultats.md"
+
+
+def recap_2ans():
+    """Classement des backtests sur les 24 derniers mois (backtest/recap_2ans.py), relu depuis son rapport."""
+    try:
+        txt = RECAP.read_text(encoding="utf-8")
+    except OSError:
+        return ""
+    import re
+    net = lambda c: html.escape(re.sub(r"\*\*", "", c.strip()))
+    lignes = [l for l in txt.splitlines() if l.startswith("| ") and not l.startswith("| #") and not l.startswith("|---")]
+    titre = next((l.lstrip("# ").strip() for l in txt.splitlines() if l.startswith("# ")), "Récap sur 2 ans")
+    regime = next((re.sub(r"\*\*", "", l) for l in txt.splitlines() if l.startswith("**Le régime")), "")
+    corps = ""
+    for l in lignes:
+        c = [x for x in l.strip().strip("|").split("|")]
+        if len(c) < 16:
+            continue
+        rang, nom, fam, tr, gagn, _moy, _tot, _pf, mois, mpos, _pire, dd, a1, a2, _x2, fiab = c[:16]
+        m = net(mois)
+        cl = "up" if not m.startswith("-") else "down"
+        corps += (f'<tr><td class="num">{net(rang)}</td><td><b>{net(nom)}</b><small>{net(fam)}</small></td><td class="num">{net(tr)}</td>'
+                  f'<td class="num {cl}"><b>{m}</b></td><td class="num">{net(mpos)}</td><td class="num">{net(dd)}</td>'
+                  f'<td class="num">{net(a1)}</td><td class="num">{net(a2)}</td><td>{net(fiab)}</td></tr>')
+    if not corps:
+        return ""
+    return (f'<section><p class="lb-resume"><b>{html.escape(titre)}</b></p>'
+            f'<p class="pourquoi">Toutes les stratégies testées, relancées sur la même fenêtre et au même risque (2 % par trade, +1 R = +2 %). '
+            f'{html.escape(regime)}</p>'
+            f'<div class="tbl"><table class="lb-tab lb-recap"><thead><tr><th>#</th><th>Stratégie</th><th>Trades (par mois)</th><th>Mois moyen</th>'
+            f'<th>Mois gagnants</th><th>Pire baisse</th><th>An 1</th><th>An 2</th><th>Fiabilité</th></tr></thead><tbody>{corps}</tbody></table></div>'
+            f'<p class="lb-note">À lire avec prudence : la meilleure est choisie après coup parmi ~25 variantes, et sur 2 ans où l\'or a fortement monté, '
+            f'tout ce qui achète est avantagé. La dérive de nuit, en tête, ne fait qu\'acheter ; il faut encore la vérifier sur des années de baisse. '
+            f'Mesure du passé, pas une promesse.</p></section>')
+
+
 def bloc_labo(lab):
     if not lab:
         return '<section><h2>Labo des stratégies</h2><p class="vide">labo.json introuvable.</p></section>'
@@ -79,7 +116,12 @@ def bloc_labo(lab):
     resume = (f'<b class="up">{len(validees)} stratégie(s) validée(s)</b> : ' + ", ".join(esc(s["nom"]) for s in validees)
               if validees else '<b class="warn">Aucune stratégie validée pour l\'instant.</b> Le terminal reste un outil '
               'd\'analyse et d\'entraînement en démo tant qu\'aucune ne passe tous les critères.')
-    return (f'<section><h2>Labo des stratégies</h2><p class="lb-resume">{resume}</p>'
+    import volets
+    return volets.volets("labo", [("Classement sur 2 ans", recap_2ans()), ("Validation 2019-2026", _labo(resume, crit, cartes, lab))])
+
+
+def _labo(resume, crit, cartes, lab):
+    return (f'<section><p class="lb-resume">{resume}</p>'
             f'<p class="pourquoi">Chaque stratégie est rejouée sur les bougies 1 minute de 2019 à aujourd\'hui, avec '
             f'l\'écart achat-vente. On la choisit sur 2019-2024, puis on la vérifie sur 2025-2026, des années qu\'elle n\'a '
             f'pas vues. Une stratégie n\'est validée que si elle remplit tous ces critères :</p><ul class="lb-crit">{crit}</ul>'
@@ -94,6 +136,9 @@ CSS = """
   background:rgba(240,169,75,.08);color:var(--ink);font-size:14px;line-height:1.5}
 .lb-bandeau b{color:var(--amber)} .lb-bandeau a{color:var(--brass);text-decoration:underline}
 .lb-resume{font-size:15.5px;margin:0 0 8px}
+.lb-recap td small{display:block;color:var(--mute);font-size:11.5px}
+.lb-recap td,.lb-recap th{padding:7px 10px;white-space:nowrap}
+.lb-recap td:nth-child(2){white-space:normal;min-width:220px}
 .lb-crit{margin:0 0 18px;padding-left:20px;font-size:14px;line-height:1.6;color:var(--mute)}
 .lb-cartes{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:12px;margin-bottom:14px}
 .lb-carte{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--line);border-radius:8px;padding:14px 16px;

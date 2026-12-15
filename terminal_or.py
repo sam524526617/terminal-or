@@ -5140,7 +5140,7 @@ def bloc_ecrans(data, a, ia, accueil):
     if comp:
         contenus["direct"] = comp["graph_direct"]
         contenus["pourquoi"] = comp["pourquoi"]
-        contenus["salle"] = comp["salle"] + comp["chiffres"]
+        contenus["salle"] = comp["salle"]     # les chiffres clés sont déjà en tête de la vue d'ensemble
     cal_tv = tv("embed-widget-events.js", {"colorTheme": "dark", "isTransparent": True, "width": "100%", "height": "100%",
                                            "locale": "fr", "importanceFilter": "0,1", "countryFilter": ACTIF["tv_pays"]},
                 "Calendrier économique en direct (TradingView)")
