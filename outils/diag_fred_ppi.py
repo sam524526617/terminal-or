@@ -1,22 +1,18 @@
-"""Vérifie les séries FRED du PPI et le calcul m/m, pour le rattrapage du calendrier."""
-import urllib.request, urllib.parse, io, csv
+"""Vérifie les séries FRED du PPI et le calcul m/m (via le chargeur FRED du terminal)."""
+import sys, os
+sys.path.insert(0, os.getcwd())
+from sources import charger_fred_serie
 
-def fred(code):
-    u = "https://fred.stlouisfed.org/graph/fredgraph.csv?" + urllib.parse.urlencode({"id": code, "cosd": "2026-01-01"})
-    req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"})
-    t = urllib.request.urlopen(req, timeout=25).read().decode()
-    rows = [r for r in csv.reader(io.StringIO(t))][1:]
-    return [(d, float(v)) for d, v in rows if v not in ("", ".")]
-
-# PPIFIS = Final Demand (titre "PPI m/m") ; PPIFES = Final Demand moins alim. & énergie (titre "Core PPI m/m")
-for code, attendu in (("PPIFIS", "PPI m/m (prev FF 0,3%)"), ("PPIFES", "Core PPI m/m (prev FF 0,3%)"),
+for code, attendu in (("PPIFIS", "PPI m/m — prev FF 0,3%"), ("PPIFES", "Core PPI m/m — prev FF 0,3%"),
                       ("PPIACO", "PPI all commodities")):
     try:
-        r = fred(code)
+        s = charger_fred_serie(code, "2026-01-01")
         print(f"\n{code} — {attendu}")
-        print("  4 dernières obs:", r[-4:])
-        for i in range(max(1, len(r) - 3), len(r)):
-            mm = (r[i][1] / r[i - 1][1] - 1) * 100
-            print(f"    m/m {r[i][0]} = {mm:+.2f} %  (arrondi 1 déc : {mm:+.1f} %)")
+        tail = list(s.items())[-4:]
+        print("  4 dernières obs:", [(str(d.date()), round(v, 3)) for d, v in tail])
+        v = s.values
+        for i in range(max(1, len(v) - 3), len(v)):
+            mm = (v[i] / v[i - 1] - 1) * 100
+            print(f"    m/m {str(s.index[i].date())} = {mm:+.2f} %  (1 déc : {mm:+.1f} %)")
     except Exception as e:
-        print(code, "ERR", type(e).__name__, str(e)[:120])
+        print(code, "ERR", type(e).__name__, str(e)[:160])
