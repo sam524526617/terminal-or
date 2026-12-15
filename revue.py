@@ -19,12 +19,13 @@ import recherche
 JOURS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
 MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."]
 
-# moteur : (clé, source, libellé, unité, effet attendu sur l'or quand ça monte)
+# moteur : (clé, source, libellé, unité, effet attendu sur l'or quand ça monte).
+# L'argent et les mines bougent AVEC l'or, ils ne le font pas bouger : effet 0, montrés à part comme « compagnons de route ».
 MOTEURS = [("dxy", "y", "Dollar (DXY)", "%", -1), ("reel10", "f", "Taux réel 10 ans", "pb", -1),
            ("us10", "y", "Taux US 10 ans", "pb", -1), ("us2", "f", "Taux US 2 ans", "pb", -1),
            ("vix", "y", "Peur sur les actions (VIX)", "pts", 1), ("spx", "y", "Actions US (S&P 500)", "%", 0),
-           ("argent", "y", "Argent métal", "%", 1), ("usdjpy", "y", "Dollar / yen", "%", -1),
-           ("brent", "y", "Pétrole (Brent)", "%", 0)]
+           ("usdjpy", "y", "Dollar / yen", "%", -1), ("brent", "y", "Pétrole (Brent)", "%", 0)]
+COMPAGNONS = [("argent", "Argent métal", "%"), ("gdx", "Mines d'or (GDX)", "%")]
 
 
 def esc(t):
@@ -124,6 +125,12 @@ def analyser(data, a, now, ajust=0.0):
         impact = 0 if (eff == 0 or abs(v) < seuil) else (1 if v * eff > 0 else -1)
         mot.append({"lib": lib, "v": v, "u": u, "impact": impact, "fort": abs(v) >= 3 * seuil})
     R["moteurs"] = mot
+    comp = []
+    for cle, lib, u in COMPAGNONS:
+        v = variation(y.get(cle), lundi, u)
+        if v is not None:
+            comp.append({"lib": lib, "v": v, "u": u})
+    R["compagnons"] = comp
 
     # 3. chiffres publiés cette semaine
     pubs, vus = [], set()
@@ -263,6 +270,9 @@ def bloc(R):
     effet = {1: '<span class="up">aide l\'or</span>', -1: '<span class="down">pèse sur l\'or</span>', 0: '<span class="flat">neutre</span>'}
     mot = "".join(f'<tr><td>{esc(m["lib"])}{" <em>fort</em>" if m["fort"] and m["impact"] else ""}</td><td class="num">{unite(m)}</td><td>{effet[m["impact"]]}</td></tr>'
                   for m in sorted(R["moteurs"], key=lambda m: (-abs(m["impact"]), -abs(m["v"]))))
+    comp_h = " · ".join(f'{esc(m["lib"])} <b class="{cl(m["v"])}">{unite(m)}</b>' for m in R.get("compagnons") or [])
+    comp_h = (f'<p class="rv-comp">Compagnons de route (ils bougent <em>avec</em> l\'or, ils ne le font pas bouger) : {comp_h}.</p>'
+              if comp_h else "")
     pubs = "".join(f'<tr><td>{jour_fr(p["t"])[:-5]} {p["t"].strftime("%H:%M")}</td><td>{esc(p["titre"])}</td>'
                    f'<td class="num">{esc(p["reel"])}</td><td class="num">{esc(p["prev"])}</td>'
                    f'<td class="{cl(p["sens"])}">{"favorable à l’or" if p["sens"] > 0 else ("défavorable" if p["sens"] < 0 else "neutre")}</td></tr>'
@@ -288,7 +298,7 @@ def bloc(R):
         f'<div class="rv-deux"><div class="rv-c"><span class="k">L\'or depuis lundi (15 min)</span>{_svg_courbe(R.get("courbe")) or "<p class=vide>Courbe indisponible.</p>"}'
         f'<table class="rv-t"><thead><tr><th>Jour</th><th>Clôture (future)</th><th>Variation</th></tr></thead><tbody>{jours}</tbody></table></div>'
         f'<div class="rv-c"><span class="k">Pourquoi : les moteurs de la semaine</span>'
-        f'<table class="rv-t"><thead><tr><th>Moteur</th><th>Depuis lundi</th><th>Effet</th></tr></thead><tbody>{mot}</tbody></table></div></div>'
+        f'<table class="rv-t"><thead><tr><th>Moteur</th><th>Depuis lundi</th><th>Effet</th></tr></thead><tbody>{mot}</tbody></table>{comp_h}</div></div>'
         f'<div class="rv-c"><span class="k">Chiffres US majeurs publiés</span><div class="tbl"><table class="rv-t"><thead><tr><th>Quand</th><th>Indicateur</th>'
         f'<th>Publié</th><th>Prévu</th><th>Pour l\'or</th></tr></thead><tbody>{pubs}</tbody></table></div></div>'
         f'<div class="rv-deux"><div class="rv-c"><span class="k">Verdict fondamental (ANA) depuis lundi</span>'
@@ -321,6 +331,7 @@ CSS = """
 .rv-flux{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin-top:8px}
 .rv-flux b{font:700 16px var(--mono)}
 .rv-note{font-size:12px;color:var(--mute);margin:4px 0 0}
+.rv-comp{font-size:12.5px;color:var(--mute);margin:8px 0 0;line-height:1.45} .rv-comp b{font-family:var(--mono)} .rv-comp em{font-style:italic}
 #rv-jr b{font-family:var(--mono)}
 @media (max-width:900px){.rv-deux{grid-template-columns:minmax(0,1fr)}.rv-deux .rv-c{margin-bottom:0}}
 """

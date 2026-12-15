@@ -1658,6 +1658,60 @@ def carte_analyse(x):
             f'{ligne_valid(x)}<footer><span>{dtxt}</span><span class="rf-cf" title="Confiance dans ce signal">fiabilité {conf}</span></footer></article>')
 
 
+def carte_confiance(R):
+    """Carte honnête en haut de l'analyse : le verdict a-t-il un avantage réel en ce moment, mesuré à l'aveugle ?
+    Pas de promesse : elle dit aussi, et surtout, quand il n'y a pas d'avantage."""
+    sc = R["score"]
+    net = abs(sc) >= 10
+    V = R.get("valid") or {}
+    av = V.get("aveugle") or {}
+    a_ = av.get("appris") or {}
+    cp = V.get("composite") or {}
+    # chiffre honnête : le test à l'aveugle ; à défaut, le rejeu complet (marqué comme moins fiable)
+    source = a_ if a_.get("hit") is not None else cp
+    hit, base = source.get("hit"), source.get("base_hausse")
+    aveugle = a_.get("hit") is not None
+    edge = (hit - base) if (hit is not None and base is not None) else None
+    # attente de l'or selon le sens du verdict actuel
+    attendu = source.get("moy_fav") if sc > 0 else source.get("moy_def") if sc < 0 else None
+
+    if not net:
+        niveau, coul, phrase = ("À L'ÉCART", "flat",
+            "Le verdict est neutre : le fondamental ne penche ni d'un côté ni de l'autre. "
+            "Pas de trade à prendre sur cette base — attends un signal net ou joue uniquement la technique.")
+    elif edge is None:
+        niveau, coul, phrase = ("À CONSTRUIRE", "flat",
+            "Pas encore assez d'historique testé pour mesurer un avantage. Prudence : traite ce verdict comme une opinion, pas une statistique.")
+    elif edge >= 5:
+        niveau, coul = "AVANTAGE RÉEL", "up"
+        phrase = (f"Testé à l'aveugle, le verdict a vu juste {hit:.0f} % du temps quand il était net, contre {base:.0f} % "
+                  f"au hasard : c'est un vrai avantage. Il reste modeste — ça aide à choisir tes trades, ça ne les gagne pas à ta place.")
+    elif edge >= 1.5:
+        niveau, coul = "AVANTAGE FAIBLE", "flat"
+        phrase = (f"Le verdict fait un peu mieux que le hasard ({hit:.0f} % contre {base:.0f} %). "
+                  f"Un léger coup de pouce, rien de plus : ne surcharge pas tes positions sur cette base.")
+    else:
+        niveau, coul = "PAS D'AVANTAGE", "down"
+        phrase = (f"À l'aveugle, le verdict ne fait pas mieux que de dire « l'or monte » au hasard ({hit:.0f} % contre {base:.0f} %). "
+                  f"Sur cet historique, il ne te donne aucun bord : ne risque pas d'argent uniquement là-dessus.")
+
+    kp = []
+    if hit is not None:
+        kp.append(("Juste à 20 séances", f"{hit:.0f} %", "test à l'aveugle" if aveugle else "rejeu complet (optimiste)"))
+    if base is not None:
+        kp.append(("Au hasard", f"{base:.0f} %", "l'or monte si souvent"))
+    if edge is not None:
+        kp.append(("Avantage", fr(edge, 0, True, " pts"), "mieux que le hasard"))
+    if net and attendu is not None:
+        sens_mot = "quand il est haussier" if sc > 0 else "quand il est baissier"
+        kp.append(("Or à 20 séances", fr(attendu, 1, True, " %"), f"en moyenne {sens_mot}"))
+    kph = "".join(f'<div><span class="k">{k}</span><b>{v}</b><small>{esc(s)}</small></div>' for k, v, s in kp)
+    return (f'<div class="rf-conf rf-conf-{coul}"><div class="rf-conf-t"><span class="k">Peux-tu te fier au verdict en ce moment ?</span>'
+            f'<b>{niveau}</b></div><div class="rf-conf-kp">{kph}</div><p>{phrase}</p>'
+            f'<p class="rf-n">Mesuré sur l\'historique, pas une prédiction. Un avantage statistique ne garantit aucun trade : '
+            f'il incline les probabilités, et seulement sur beaucoup de trades.</p></div>')
+
+
 def bloc(R):
     if not R or not R.get("analyses"):
         return ('<section><h2>Analyse fondamentale</h2><p class="pourquoi">Pas assez de données pour l\'instant : '
@@ -1786,12 +1840,21 @@ def bloc(R):
     pied = (f'<p class="mc-src">Calcul automatique à {R["now"]:%H:%M} (heure de Paris), refait à chaque mise à jour du terminal. Sources : '
             f'FRED (Fed de Saint-Louis), Yahoo Finance, CFTC, SPDR, CME, Trésor américain, ForexFactory, presse. Signal de −2 à +2 par analyse, '
             f'pondéré par sa fiabilité ; score de thème de −100 à +100. C\'est une lecture du contexte, pas un conseil d\'investissement.</p>')
-    return (f'<div class="mc rf">{tete}{hero}<div class="rf-ths">{th}</div>{pc_}{ct}{scn}'
+    return (f'<div class="mc rf">{tete}{hero}{carte_confiance(R)}<div class="rf-ths">{th}</div>{pc_}{ct}{scn}'
             f'<div class="rf-2">{sens}{ag}</div>{mem}{appr}{corps}{pied}</div>')
 
 
 CSS = """
 .rf .k{font:600 10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--mute)}
+.rf-conf{margin:0 0 14px;padding:14px 16px;border:1px solid var(--line);border-radius:10px;background:var(--panel);border-left:3px solid var(--steel)}
+.rf-conf-up{border-left-color:var(--up)} .rf-conf-down{border-left-color:var(--down)} .rf-conf-flat{border-left-color:var(--amber)}
+.rf-conf-t{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+.rf-conf-t>b{font:700 20px var(--titre);letter-spacing:.05em}
+.rf-conf-up .rf-conf-t>b{color:var(--up)} .rf-conf-down .rf-conf-t>b{color:var(--down)} .rf-conf-flat .rf-conf-t>b{color:var(--amber)}
+.rf-conf-kp{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:10px}
+.rf-conf-kp div{background:#0b0c10;border:1px solid var(--line);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:1px;min-width:0}
+.rf-conf-kp b{font:700 19px var(--mono)} .rf-conf-kp small{font-size:11px;color:var(--mute)}
+.rf-conf p{margin:6px 0 0;font-size:14px;line-height:1.5} .rf-conf .rf-n{font-size:12px;color:var(--mute)}
 .rf-hero{display:grid;grid-template-columns:minmax(260px,330px) minmax(0,1fr);gap:14px;margin:0 0 12px;padding:14px;border:1px solid var(--line);
   border-left:3px solid var(--steel);background:linear-gradient(180deg,#0d0f13,#090a0d)}
 .rf-hero.rf-up{border-left-color:var(--up)} .rf-hero.rf-down{border-left-color:var(--down)}

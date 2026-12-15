@@ -4602,6 +4602,113 @@ def tv(script, config, lib, style=""):
             f'{json.dumps(config, ensure_ascii=False)}</script></div>')
 
 
+# Importance et sens de chaque type de niveau (motif cherché dans le libellé -> poids, rôle, explication courte)
+TYPES_NIVEAUX = [
+    ("Mur de calls", 1.0, "résistance", "beaucoup de calls vendus ici : les teneurs de marché freinent souvent la hausse à ce prix"),
+    ("Mur de puts", 1.0, "soutien", "beaucoup de puts vendus ici : ce prix est souvent défendu à la baisse"),
+    ("Aimant options", 0.95, "aimant", "prix où les vendeurs d'options veulent voir finir l'échéance : il attire le cours"),
+    ("Plus haut de la semaine", 0.9, "résistance", "sommet de la semaine : les vendeurs y reviennent souvent"),
+    ("Plus bas de la semaine", 0.9, "soutien", "creux de la semaine : les acheteurs y reviennent souvent"),
+    ("Ouverture du mois", 0.8, "pivot", "repère du mois : au-dessus le mois est vert, en dessous il est rouge"),
+    ("Chiffre rond", 0.78, "psychologique", "chiffre rond : beaucoup d'ordres s'y accumulent"),
+    ("Plus haut de la veille", 0.7, "résistance", "sommet d'hier : première résistance de la journée"),
+    ("Plus bas de la veille", 0.7, "soutien", "creux d'hier : premier soutien de la journée"),
+    ("Clôture de la veille", 0.6, "pivot", "clôture d'hier : sépare une journée haussière d'une journée baissière"),
+    ("VWAP", 0.6, "pivot", "prix moyen pondéré du jour : les institutionnels s'y réfèrent"),
+    ("POC de la veille", 0.6, "aimant", "prix le plus échangé hier : il attire le cours"),
+    ("Pivot", 0.5, "pivot", "pivot classique du jour"),
+]
+
+
+def _type_niveau(lib):
+    for motif, poids, role, txt in TYPES_NIVEAUX:
+        if lib.startswith(motif):
+            return poids, role, txt
+    return 0.35, "pivot", ""
+
+
+def niveaux_cles(a, n=5):
+    """Les niveaux qui comptent le plus autour du prix : importants (murs d'options, extrêmes, chiffres ronds)
+    ET proches. Un au-dessus (résistance) et un en dessous (soutien) au minimum."""
+    s = a.get("seance") or {}
+    tous = s.get("niveaux") or []
+    prix, atr = s.get("prix"), s.get("atr")
+    if not tous or prix is None:
+        return None
+    cand = []
+    for nv in tous:
+        poids, role, txt = _type_niveau(nv["lib"])
+        d_atr = nv.get("dist_atr")
+        prox = 1 / (1 + abs(d_atr)) if d_atr is not None else 1 / (1 + abs(nv["dist"]) / 20)
+        cand.append({**nv, "poids": poids, "role": role, "aide": txt, "score": poids * prox, "haut": nv["dist"] > 0})
+    # on évite deux niveaux quasi collés : on garde le plus important
+    cand.sort(key=lambda c: -c["score"])
+    gardes = []
+    for c in cand:
+        if atr and any(abs(c["niveau"] - g["niveau"]) < 0.12 * atr for g in gardes):
+            continue
+        gardes.append(c)
+    haut = [c for c in gardes if c["haut"]]
+    bas = [c for c in gardes if not c["haut"]]
+    choisis = ([haut[0]] if haut else []) + ([bas[0]] if bas else [])
+    for c in gardes:
+        if len(choisis) >= n:
+            break
+        if c not in choisis:
+            choisis.append(c)
+    choisis.sort(key=lambda c: -c["niveau"])
+    au_dessus = [c for c in choisis if c["haut"]]
+    en_dessous = [c for c in choisis if not c["haut"]]
+    return {"prix": prix + AJUST, "atr": atr, "niveaux": choisis, "maj": s.get("maj"),
+            "resistance": min(au_dessus, key=lambda c: c["dist"]) if au_dessus else None,     # le plus proche au-dessus
+            "soutien": min(en_dessous, key=lambda c: -c["dist"]) if en_dessous else None}      # le plus proche en dessous
+
+
+def bloc_niveaux_cles(nc):
+    if not nc or not nc["niveaux"]:
+        return ""
+    role_cl = {"résistance": "nv-res", "soutien": "nv-sou", "aimant": "nv-aim", "psychologique": "nv-psy", "pivot": "nv-piv"}
+    lignes = ""
+    for c in nc["niveaux"]:
+        d = c["dist"]
+        sens = "au-dessus" if c["haut"] else "en dessous"
+        atrtxt = f'{nb(abs(c["dist_atr"]), 2)} ATR' if c.get("dist_atr") is not None else ""
+        lignes += (f'<tr class="{role_cl.get(c["role"], "nv-piv")}"><td class="nv-px">{nb(c["cfd"], 2)}</td>'
+                   f'<td class="nv-l"><b>{esc(c["lib"])}</b><small>{esc(c["aide"])}</small></td>'
+                   f'<td class="nv-d">{nb(abs(d), 1, unite=" $")} {sens}<small>{atrtxt}</small></td></tr>')
+    note = ""
+    r, so = nc.get("resistance"), nc.get("soutien")
+    if r and so:
+        note = (f'Prochaine résistance à <b>{nb(r["cfd"], 2)}</b> ({nb(abs(r["dist"]), 0, unite=" $")} plus haut), '
+                f'prochain soutien à <b>{nb(so["cfd"], 2)}</b> ({nb(abs(so["dist"]), 0, unite=" $")} plus bas). '
+                f'Entre les deux, le prix peut flotter sans direction.')
+    return (f'<section class="ps-carte nv" aria-label="Niveaux à surveiller"><div class="ps-tete">'
+            f'<span class="k">Les niveaux à surveiller</span><span class="ps-mini">prix affiché par le terminal · '
+            f'du plus important et du plus proche · murs d\'options, extrêmes, chiffres ronds</span></div>'
+            f'<div class="tbl"><table class="nv-t"><thead><tr><th>Prix</th><th>Niveau</th><th>Distance</th></tr></thead>'
+            f'<tbody>{lignes}</tbody></table></div>'
+            f'{f"<p class=nv-note>{note}</p>" if note else ""}'
+            f'<p class="nv-note nv-mute">Repères où le prix réagit souvent. Ce ne sont pas des signaux d\'achat ou de vente : '
+            f'ils servent à placer tes entrées, tes stops et tes objectifs.</p></section>')
+
+
+CSS_NIVEAUX = """
+.nv{margin-bottom:12px}
+.nv-t{width:100%;border-collapse:collapse;font-size:13.5px}
+.nv-t th{text-align:left;font:600 10px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--mute);padding:6px 10px;border-bottom:1px solid var(--line)}
+.nv-t td{padding:8px 10px;border-bottom:1px solid var(--band2);vertical-align:top}
+.nv-t tbody tr{border-left:3px solid var(--line)}
+.nv-t tr.nv-res{border-left-color:var(--down)} .nv-t tr.nv-sou{border-left-color:var(--up)}
+.nv-t tr.nv-aim{border-left-color:var(--brass)} .nv-t tr.nv-psy{border-left-color:var(--steel)} .nv-t tr.nv-piv{border-left-color:var(--mute)}
+.nv-px{font:700 15px var(--mono);white-space:nowrap}
+.nv-l b{font-weight:600} .nv-l small,.nv-d small{display:block;color:var(--mute);font-size:11.5px;margin-top:1px}
+.nv-d{font-family:var(--mono);white-space:nowrap;text-align:right}
+.nv-note{font-size:13px;color:var(--ink);margin:10px 0 0;line-height:1.5} .nv-note b{font-family:var(--mono)}
+.nv-note.nv-mute{font-size:12px;color:var(--mute)}
+@media (max-width:640px){.nv-l small{display:none}}
+"""
+
+
 def bloc_graphique_direct():
     """Graphique TradingView en direct, dans un cadre de hauteur fixe (il ne déborde plus sur les blocs voisins)."""
     chart = tv("embed-widget-advanced-chart.js", {
@@ -4985,6 +5092,7 @@ def bloc_ecrans(data, a, ia, accueil):
                 contenu = f'<h2 class="jr-sep">Le plan rejoué sur 60 jours</h2>{contenu}'
             if r == "direct":       # hors zone rafraîchie : sinon le graphique est rechargé et tes tracés disparaissent
                 avant = graphique.bloc() + bloc_graphique_direct()
+                contenu = bloc_niveaux_cles(niveaux_cles(a)) + contenu   # dans la zone : se met à jour à chaque rafraîchissement
             if r == "annonces":
                 apres = (f'<details class="on-plus"><summary>Calendrier en direct (TradingView)</summary>'
                          f'<div class="tv-cal">{cal_tv}</div></details>')
@@ -5047,7 +5155,7 @@ def rendre_html(data, a, brief, ia=None, watch_min=None, site=False):
             + (theme.POLICES if pro else
                f'<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&'
                f'family=Barlow+Semi+Condensed:wght@400;500;600;700&display=swap" rel="stylesheet">') +
-            f'<style>{CSS}{decision.CSS if decision is not None else ""}{fondamental.CSS if fondamental is not None else ""}{onglets.CSS if onglets is not None else ""}{CSS_FIL}{entrainement.CSS}{macro.CSS}{recherche.CSS}.ps-tvlien{{margin-left:auto;font:600 11.5px var(--mono);color:var(--brass);text-decoration:none;border:1px solid var(--brass);padding:3px 8px;white-space:nowrap}}.ps-tvlien:hover{{background:var(--brass);color:#000}}.ps-tvnote{{margin:4px 0 6px;font-size:12px;color:var(--mute)}}.ps-tv .ps-tete{{flex-wrap:wrap;row-gap:6px}}@media (max-width:900px){{.ps-tvlien{{margin-left:0;white-space:normal}}.ps-tv .ps-mini{{flex-basis:100%}}}}.on-3col{{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}}.on-3col h3{{font:700 12px var(--titre);letter-spacing:.14em;text-transform:uppercase;color:var(--brass);margin:0 0 6px}}.on-liens{{list-style:none;margin:0;padding:0}}.on-liens li{{padding:6px 0;border-bottom:1px solid var(--band2);font-size:13.5px}}.on-liens a{{color:var(--ink);text-decoration:none}}.on-liens a:hover{{color:var(--brass)}}@media (max-width:900px){{.on-3col{{grid-template-columns:minmax(0,1fr)}}}}{options.CSS}{labo.CSS if labo is not None else ""}'
+            f'<style>{CSS}{decision.CSS if decision is not None else ""}{fondamental.CSS if fondamental is not None else ""}{onglets.CSS if onglets is not None else ""}{CSS_FIL}{entrainement.CSS}{macro.CSS}{recherche.CSS}.ps-tvlien{{margin-left:auto;font:600 11.5px var(--mono);color:var(--brass);text-decoration:none;border:1px solid var(--brass);padding:3px 8px;white-space:nowrap}}.ps-tvlien:hover{{background:var(--brass);color:#000}}.ps-tvnote{{margin:4px 0 6px;font-size:12px;color:var(--mute)}}.ps-tv .ps-tete{{flex-wrap:wrap;row-gap:6px}}@media (max-width:900px){{.ps-tvlien{{margin-left:0;white-space:normal}}.ps-tv .ps-mini{{flex-basis:100%}}}}.on-3col{{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}}.on-3col h3{{font:700 12px var(--titre);letter-spacing:.14em;text-transform:uppercase;color:var(--brass);margin:0 0 6px}}.on-liens{{list-style:none;margin:0;padding:0}}.on-liens li{{padding:6px 0;border-bottom:1px solid var(--band2);font-size:13.5px}}.on-liens a{{color:var(--ink);text-decoration:none}}.on-liens a:hover{{color:var(--brass)}}@media (max-width:900px){{.on-3col{{grid-template-columns:minmax(0,1fr)}}}}{options.CSS}{labo.CSS if labo is not None else ""}{CSS_NIVEAUX}'
             f'.fd-plus summary{{cursor:pointer;font:600 15px var(--cond);padding:10px 0;color:var(--brass)}}'
             f'{theme.CSS if pro else ""}{poste.CSS if (pro and poste is not None) else ""}{marches.CSS if (pro and marches is not None) else ""}{donnees.CSS if (pro and donnees is not None) else ""}{eco.CSS if (pro and eco is not None) else ""}{direct.CSS if (pro and direct) else ""}{stats.CSS if (pro and stats) else ""}{journal.CSS if (pro and journal) else ""}{graphique.CSS if pro else ""}{revue.CSS if pro else ""}{analyste.CSS if (pro and analyste) else ""}{pourquoi.CSS if (pro and pourquoi) else ""}{salle.CSS if (pro and salle) else ""}{ecran.CSS if (pro and ecran) else ""}.jr-sep{{margin-top:8px}}</style></head><body>{corps}'
             f'<script>{JS.replace("__CFG__", cfg)}</script>'
