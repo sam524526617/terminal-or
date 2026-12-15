@@ -64,6 +64,7 @@ import salle  # salle des marchés : squawk, sentiment de risque, force des acti
 import pourquoi  # rubrique « Pourquoi l'or bouge » : l'explication de chaque séance
 import stats  # fonction STAT : statistiques de séance (probabilités de base)
 import revue  # revue de la semaine (WEEK)
+import tendance  # suivi de tendance (TREND) : signal en direct + vrais chiffres du backtest
 import graphique  # graphique maison : bougies et tracés enregistrés
 import journal  # fonction JRN : journal des vrais trades, statistiques, verrou de risque
 import eco  # fonction ECO : agenda de la semaine, surprises et réactions de l'or
@@ -3468,6 +3469,12 @@ def analyser(data):
             a["revue"] = revue.analyser(data, a, maintenant(), AJUST)
         except Exception as e:
             noter("Revue de la semaine", False, str(e)[:120])
+    a["tendance"] = None
+    if ACTIF["sym"] == "XAU/USD":
+        try:
+            a["tendance"] = tendance.signal((data.get("intraday") or {}).get("jours"), AJUST)
+        except Exception as e:
+            noter("Suivi de tendance", False, str(e)[:120])
     a["pourquoi"] = None
     if pourquoi is not None and ACTIF["sym"] == "XAU/USD":
         try:
@@ -4985,6 +4992,7 @@ def contenus_onglets(data, a, ia):
                         + bloc_devises(a) + '</details>'),
         "recherche": recherche.bloc(a.get("recherche")),
         "revue": revue.bloc(a.get("revue")),
+        "tendance": tendance.bloc(a.get("tendance")),
         "annonces": eco_html(data, a),
         "actus": onglets.bloc_actus(news_et_fil(data), data.get("fed_off"), a.get("barometre"), MOTS_BAROMETRE, maintenant()) + bloc_liens_utiles(),
         "suivi": onglets.bloc_suivi((a["decision"] or {}).get("histo") if dz_ok else None, COMPTE, onglets.bloc_methode()),
@@ -5009,7 +5017,7 @@ GROUPES = [
     ("Macroéconomie", [("taux", "TAUX", "Taux d'intérêt"), ("inflation", "INFL", "Inflation"), ("croissance", "EMPL", "Croissance et emploi"),
                        ("dollar", "FX", "Dollar et devises"), ("risque", "RISQ", "Risque et crédit"), ("liquidite", "LIQ", "Liquidité"),
                        ("marches", "MKT", "Marchés"), ("annonces", "ECO", "Agenda économique"), ("actus", "NEWS", "Actualités")]),
-    ("Or", [("recherche", "ANA", "Analyse fondamentale"), ("revue", "WEEK", "Revue de la semaine"), ("pourquoi", "WHY", "Pourquoi l'or bouge"), ("fondamental", "FA", "Analyste et fondamental"), ("salle", "RISK", "Sentiment et Fed"),
+    ("Or", [("recherche", "ANA", "Analyse fondamentale"), ("revue", "WEEK", "Revue de la semaine"), ("tendance", "TREND", "Suivi de tendance"), ("pourquoi", "WHY", "Pourquoi l'or bouge"), ("fondamental", "FA", "Analyste et fondamental"), ("salle", "RISK", "Sentiment et Fed"),
             ("data", "DATA", "Positionnement"), ("options", "OPT", "Carte des options")]),
     ("Technique", [("direct", "CHART", "Graphiques"), ("resume", "RES", "Résumé technique"), ("technique", "TECH", "Structure et zones"),
                    ("analyse", "HEAT", "Liquidité et saison"), ("stat", "STAT", "Statistiques de séance")]),
@@ -5157,7 +5165,7 @@ def rendre_html(data, a, brief, ia=None, watch_min=None, site=False):
                f'family=Barlow+Semi+Condensed:wght@400;500;600;700&display=swap" rel="stylesheet">') +
             f'<style>{CSS}{decision.CSS if decision is not None else ""}{fondamental.CSS if fondamental is not None else ""}{onglets.CSS if onglets is not None else ""}{CSS_FIL}{entrainement.CSS}{macro.CSS}{recherche.CSS}.ps-tvlien{{margin-left:auto;font:600 11.5px var(--mono);color:var(--brass);text-decoration:none;border:1px solid var(--brass);padding:3px 8px;white-space:nowrap}}.ps-tvlien:hover{{background:var(--brass);color:#000}}.ps-tvnote{{margin:4px 0 6px;font-size:12px;color:var(--mute)}}.ps-tv .ps-tete{{flex-wrap:wrap;row-gap:6px}}@media (max-width:900px){{.ps-tvlien{{margin-left:0;white-space:normal}}.ps-tv .ps-mini{{flex-basis:100%}}}}.on-3col{{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}}.on-3col h3{{font:700 12px var(--titre);letter-spacing:.14em;text-transform:uppercase;color:var(--brass);margin:0 0 6px}}.on-liens{{list-style:none;margin:0;padding:0}}.on-liens li{{padding:6px 0;border-bottom:1px solid var(--band2);font-size:13.5px}}.on-liens a{{color:var(--ink);text-decoration:none}}.on-liens a:hover{{color:var(--brass)}}@media (max-width:900px){{.on-3col{{grid-template-columns:minmax(0,1fr)}}}}{options.CSS}{labo.CSS if labo is not None else ""}{CSS_NIVEAUX}'
             f'.fd-plus summary{{cursor:pointer;font:600 15px var(--cond);padding:10px 0;color:var(--brass)}}'
-            f'{theme.CSS if pro else ""}{poste.CSS if (pro and poste is not None) else ""}{marches.CSS if (pro and marches is not None) else ""}{donnees.CSS if (pro and donnees is not None) else ""}{eco.CSS if (pro and eco is not None) else ""}{direct.CSS if (pro and direct) else ""}{stats.CSS if (pro and stats) else ""}{journal.CSS if (pro and journal) else ""}{graphique.CSS if pro else ""}{revue.CSS if pro else ""}{analyste.CSS if (pro and analyste) else ""}{pourquoi.CSS if (pro and pourquoi) else ""}{salle.CSS if (pro and salle) else ""}{ecran.CSS if (pro and ecran) else ""}.jr-sep{{margin-top:8px}}</style></head><body>{corps}'
+            f'{theme.CSS if pro else ""}{poste.CSS if (pro and poste is not None) else ""}{marches.CSS if (pro and marches is not None) else ""}{donnees.CSS if (pro and donnees is not None) else ""}{eco.CSS if (pro and eco is not None) else ""}{direct.CSS if (pro and direct) else ""}{stats.CSS if (pro and stats) else ""}{journal.CSS if (pro and journal) else ""}{graphique.CSS if pro else ""}{revue.CSS if pro else ""}{tendance.CSS if pro else ""}{analyste.CSS if (pro and analyste) else ""}{pourquoi.CSS if (pro and pourquoi) else ""}{salle.CSS if (pro and salle) else ""}{ecran.CSS if (pro and ecran) else ""}.jr-sep{{margin-top:8px}}</style></head><body>{corps}'
             f'<script>{JS.replace("__CFG__", cfg)}</script>'
             f'{"<script>" + decision.JS + "</script>" if decision is not None else ""}'
             f'{"<script>" + onglets.JS + "</script>" if onglets is not None else ""}'
