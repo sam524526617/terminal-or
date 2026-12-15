@@ -88,7 +88,7 @@ def charger(debut, dossier):
     if not blocs:
         raise SystemExit("Aucune bougie lisible.")
     df = pd.concat(blocs)
-    px = df[["a", "b", "c", "d"]].to_numpy(float)
+    px = df[["a", "b", "c", "d"]].to_numpy(float).copy()
     med = np.median(px[:, 0])
     div = next(d for d in (1000, 100, 10, 1) if 200 <= med / d <= 10000)
     px /= div
