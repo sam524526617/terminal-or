@@ -644,8 +644,16 @@ PERTINENT = re.compile(
     re.I)
 
 
+# Sport et faits divers : « l'Euro » de handball, « la guerre » des clubs… ne parlent pas de l'or
+HORS_SUJET = re.compile(
+    r"\beuro\s?20\d\d|\bl['’]euro\b(?! ?(/|-|recule|monte|baisse|grimpe|chute|face|contre|dollar|fort|faible))|coupe du monde|ligue (1|2|des champions)|champions league"
+    r"|football|\bfoot\b|handball|basket|rugby|tennis|cyclisme|\bjo\b|jeux olympiques|s[ée]lectionneu|\bmatch\b|\bbuts?\b|\bpsg\b|\bom\b|mercato|l['’][ée]quipe de france",
+    re.I)
+
+
 def pertinent(titre):
-    return bool(PERTINENT.search(titre or ""))
+    t = titre or ""
+    return bool(PERTINENT.search(t)) and not HORS_SUJET.search(t)
 
 
 def charger_fil():
@@ -658,8 +666,8 @@ def charger_fil():
     def un(t):
         nom, url, params, cat, lg = t
         its = lire_rss(url, params, ttl_min=10, n=30, agents=(UA_NAVIGATEUR, UA_SCRIPT))
-        if params is None:                                     # flux généraliste : on trie
-            its = [it for it in its if pertinent(it.get("titre"))]
+        # tout est trié : les flux généralistes comme les recherches Google (« or », « argent », « euro » ramènent du sport)
+        its = [it for it in its if pertinent(it.get("titre"))]
         for it in its:
             it.update({"cat": cat, "lang": lg, "source": it.get("source") or nom})
         return t, its
