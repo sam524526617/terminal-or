@@ -1,0 +1,46 @@
+# Backtest de la stratégie « fondamental + timing technique » : choix 2019-2023, contrôle 2024, test 2025-2026.
+name: Backtest fondamental
+
+on:
+  workflow_dispatch:
+    inputs:
+      debut:
+        description: "Début des données (AAAA-MM-JJ)"
+        default: "2018-06-01"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backtest-fondamental
+  cancel-in-progress: true
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DEBUT: ${{ github.event.inputs.debut || '2018-06-01' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Installer les modules
+        run: pip install pandas numpy requests yfinance
+
+      - name: Lancer le backtest
+        run: python backtest/fondamental.py --debut "$DEBUT" --sortie resultats_fondamental
+
+      - name: Afficher le rapport
+        if: always()
+        run: test -f resultats_fondamental/fondamental.md && cat resultats_fondamental/fondamental.md >> "$GITHUB_STEP_SUMMARY" || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: resultats-fondamental
+          path: resultats_fondamental/
+          if-no-files-found: ignore
