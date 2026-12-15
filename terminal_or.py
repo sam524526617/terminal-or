@@ -521,29 +521,39 @@ def collecter():
     return data
 
 
-# ForexFactory remplit parfois le résultat d'une annonce avec des heures de retard. Pour le PPI (prix à la
-# production), FRED publie l'indice le jour même : quand le calendrier reste vide alors que l'annonce est passée,
-# on reconstruit le m/m depuis FRED et on le marque comme tel (reel_src = "FRED"), sans jamais écraser un
-# chiffre déjà donné par ForexFactory. On ne touche qu'aux deux séries sûres (PPI m/m et Core PPI m/m).
-PPI_FRED = [
-    (lambda t: bool(re.fullmatch(r"\s*core ppi m/m\s*", t, re.I)), "ppi_core"),
-    (lambda t: bool(re.fullmatch(r"\s*ppi m/m\s*", t, re.I)), "ppi"),
+# ForexFactory remplit parfois le résultat d'une annonce d'inflation avec des heures de retard (champ "actual"
+# vide dans son flux). FRED publie l'indice officiel le jour même : quand le calendrier reste vide alors que
+# l'annonce est passée, on reconstruit le chiffre depuis FRED et on le marque (reel_src = "FRED"), sans jamais
+# écraser une valeur déjà donnée par ForexFactory. On ne touche qu'à des séries sûres et bien identifiées.
+# Chaque entrée : (test sur le titre, clé FRED, mode). Le m/m se calcule sur l'indice corrigé des variations
+# saisonnières (CVS) ; le glissement annuel (y/y) sur l'indice BRUT (NSA), comme le chiffre officiel.
+def _t(motif):
+    return lambda titre: bool(re.fullmatch(r"\s*" + motif + r"\s*", titre, re.I))
+
+
+CAL_FRED = [
+    (_t(r"core cpi m/m"), "cpi_core", "mm"), (_t(r"cpi m/m"), "cpi", "mm"),
+    (_t(r"core cpi y/y"), "cpi_core_ns", "yy"), (_t(r"cpi y/y"), "cpi_ns", "yy"),
+    (_t(r"core pce price index m/m"), "pce_core", "mm"), (_t(r"pce price index m/m"), "pce", "mm"),
+    (_t(r"core ppi m/m"), "ppi_core", "mm"), (_t(r"ppi m/m"), "ppi", "mm"),
 ]
 
 
-def _mm_fred(serie, mois_ref):
-    """m/m (%) d'une série d'indice mensuel FRED, mais seulement si sa dernière obs est bien le mois de référence
-    attendu (sinon FRED n'a pas encore publié ce mois : on ne devine rien)."""
-    if serie is None or len(serie) < 2:
+def _valeur_fred(serie, mois_ref, mode):
+    """Chiffre (%) reconstruit depuis une série d'indice mensuel FRED, SEULEMENT si sa dernière observation est
+    bien le mois de référence attendu (sinon FRED n'a pas encore publié ce mois : on ne devine rien).
+    mode 'mm' = variation sur un mois, 'yy' = variation sur un an."""
+    besoin = 13 if mode == "yy" else 2
+    if serie is None or len(serie) < besoin:
         return None
     der = serie.index[-1]
     if (der.year, der.month) != (mois_ref.year, mois_ref.month):
         return None
-    v, p = float(serie.iloc[-1]), float(serie.iloc[-2])
-    if not p:
+    ref = float(serie.iloc[-13]) if mode == "yy" else float(serie.iloc[-2])
+    if not ref:
         return None
-    mm = (v / p - 1) * 100
-    return 0.0 if round(mm, 1) == 0 else round(mm, 1)
+    v = (float(serie.iloc[-1]) / ref - 1) * 100
+    return 0.0 if round(v, 1) == 0 else round(v, 1)
 
 
 def completer_calendrier_fred(data, now):
@@ -554,17 +564,19 @@ def completer_calendrier_fred(data, now):
     for e in cal:
         if e.get("reel") or e["date"] > now:            # déjà rempli, ou pas encore publié
             continue
-        cle = next((k for test, k in PPI_FRED if test(e.get("titre", ""))), None)
-        if not cle:
+        trouve = next(((k, m) for test, k, m in CAL_FRED if test(e.get("titre", ""))), None)
+        if not trouve:
             continue
+        cle, mode = trouve
         mois_ref = (e["date"].replace(day=1) - timedelta(days=1)).replace(day=1)  # le mois précédant la publication
-        mm = _mm_fred(fred.get(cle), mois_ref)
-        if mm is None:
+        val = _valeur_fred(fred.get(cle), mois_ref, mode)
+        if val is None:
             continue
-        e["reel"] = f"{mm:.1f}%"                         # même style que ForexFactory ("-0.1%", "0.2%")
+        e["reel"] = f"{val:.1f}%"                        # même style que ForexFactory ("-0.1%", "0.2%", "3.7%")
         e["reel_src"] = "FRED"
         rempli += 1
-    noter("Calendrier : rattrapage PPI via FRED", True, f"{rempli} chiffre(s) complété(s)" if rempli else "rien à compléter")
+    noter("Calendrier : rattrapage inflation via FRED", True,
+          f"{rempli} chiffre(s) complété(s)" if rempli else "rien à compléter")
 
 
 # ---------------------------------------------------------------------------
