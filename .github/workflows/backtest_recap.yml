@@ -1,0 +1,61 @@
+# Récap de tous les backtests sur les 24 derniers mois complets (même fenêtre, mêmes mesures, 2 % de risque).
+# Lancé à la main (« Run workflow », onglet Actions). Le rapport s'affiche dans le résumé du run et dans le journal.
+name: Récap des backtests sur 2 ans
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backtest-recap
+  cancel-in-progress: true
+
+jobs:
+  recap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Installer les modules
+        run: pip install pandas numpy requests "yfinance==0.2.65"
+
+      # Même cache que le backtest du plan : les jours déjà téléchargés ne sont pas repris.
+      - name: Récupérer l'historique déjà téléchargé
+        uses: actions/cache/restore@v6
+        with:
+          path: backtest/.donnees
+          key: dukascopy-m1-${{ github.run_id }}
+          restore-keys: dukascopy-m1-
+
+      - name: Télécharger les jours manquants
+        timeout-minutes: 200
+        run: python backtest/recap_2ans.py --telecharger-seulement
+
+      - name: Sauvegarder l'historique
+        if: always()
+        uses: actions/cache/save@v6
+        with:
+          path: backtest/.donnees
+          key: dukascopy-m1-${{ github.run_id }}
+
+      - name: Lancer le récap
+        timeout-minutes: 100
+        run: python backtest/recap_2ans.py --sortie resultats_recap
+
+      - name: Afficher le rapport
+        if: always()
+        run: test -f resultats_recap/recap_2ans.md && cat resultats_recap/recap_2ans.md >> "$GITHUB_STEP_SUMMARY" || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: resultats-recap
+          path: resultats_recap/
+          if-no-files-found: ignore
