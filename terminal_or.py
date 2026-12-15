@@ -536,24 +536,33 @@ CAL_FRED = [
     (_t(r"core cpi y/y"), "cpi_core_ns", "yy"), (_t(r"cpi y/y"), "cpi_ns", "yy"),
     (_t(r"core pce price index m/m"), "pce_core", "mm"), (_t(r"pce price index m/m"), "pce", "mm"),
     (_t(r"core ppi m/m"), "ppi_core", "mm"), (_t(r"ppi m/m"), "ppi", "mm"),
+    (_t(r"(non.?farm employment change|non.?farm payrolls|nfp)"), "nfp", "nfp"),
+    (_t(r"unemployment rate"), "chomage", "niveau"),
 ]
 
 
 def _valeur_fred(serie, mois_ref, mode):
-    """Chiffre (%) reconstruit depuis une série d'indice mensuel FRED, SEULEMENT si sa dernière observation est
-    bien le mois de référence attendu (sinon FRED n'a pas encore publié ce mois : on ne devine rien).
-    mode 'mm' = variation sur un mois, 'yy' = variation sur un an."""
+    """Chiffre reconstruit depuis une série mensuelle FRED, formaté comme ForexFactory, SEULEMENT si sa dernière
+    observation est bien le mois de référence attendu (sinon FRED n'a pas encore publié ce mois : on ne devine
+    rien). mode : 'mm' variation sur un mois, 'yy' sur un an (indice brut), 'nfp' variation en milliers d'emplois,
+    'niveau' valeur telle quelle (taux de chômage)."""
     besoin = 13 if mode == "yy" else 2
     if serie is None or len(serie) < besoin:
         return None
     der = serie.index[-1]
     if (der.year, der.month) != (mois_ref.year, mois_ref.month):
         return None
+    last = float(serie.iloc[-1])
+    if mode == "niveau":
+        return f"{last:.1f}%"
+    if mode == "nfp":
+        return f"{round(last - float(serie.iloc[-2])):d}K"   # variation du mois, en milliers (ex. "150K", "-6K")
     ref = float(serie.iloc[-13]) if mode == "yy" else float(serie.iloc[-2])
     if not ref:
         return None
-    v = (float(serie.iloc[-1]) / ref - 1) * 100
-    return 0.0 if round(v, 1) == 0 else round(v, 1)
+    v = (last / ref - 1) * 100
+    v = 0.0 if round(v, 1) == 0 else round(v, 1)
+    return f"{v:.1f}%"                                       # ex. "-0.1%", "0.2%", "3.7%"
 
 
 def completer_calendrier_fred(data, now):
@@ -572,10 +581,10 @@ def completer_calendrier_fred(data, now):
         val = _valeur_fred(fred.get(cle), mois_ref, mode)
         if val is None:
             continue
-        e["reel"] = f"{val:.1f}%"                        # même style que ForexFactory ("-0.1%", "0.2%", "3.7%")
+        e["reel"] = val
         e["reel_src"] = "FRED"
         rempli += 1
-    noter("Calendrier : rattrapage inflation via FRED", True,
+    noter("Calendrier : rattrapage inflation et emploi via FRED", True,
           f"{rempli} chiffre(s) complété(s)" if rempli else "rien à compléter")
 
 
