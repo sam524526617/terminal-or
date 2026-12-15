@@ -1,0 +1,37 @@
+# Dérive de nuit de l'or sur toute l'histoire (2008 → aujourd'hui) : tient-elle quand l'or baisse ?
+name: Backtest dérive de nuit
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  derive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install pandas numpy requests tzdata
+      - name: Récupérer les bougies déjà téléchargées
+        uses: actions/cache/restore@v6
+        with:
+          path: backtest/.donnees_h1
+          key: dukascopy-h1-${{ github.run_id }}
+          restore-keys: dukascopy-h1-
+      - name: Lancer le test
+        timeout-minutes: 100
+        run: python backtest/derive_nuit.py --sortie resultats_derive
+      - name: Sauvegarder les bougies
+        if: always()
+        uses: actions/cache/save@v6
+        with:
+          path: backtest/.donnees_h1
+          key: dukascopy-h1-${{ github.run_id }}
+      - name: Afficher le rapport
+        if: always()
+        run: test -f resultats_derive/derive_nuit.md && cat resultats_derive/derive_nuit.md >> "$GITHUB_STEP_SUMMARY" || true
