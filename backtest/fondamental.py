@@ -152,6 +152,54 @@ def _donnees_demo(jours=1700, graine=5):
 
 
 # ---------------------------------------------------------------------------
+# SUIVI DE TENDANCE (momentum) — avec ou sans filtre fondamental
+# ---------------------------------------------------------------------------
+
+def suivi_tendance(D, compo, n, filtre, seuil=10, k_init=2.0, k_trail=3.0, cout=1.0):
+    """Cassure de tendance Donchian n jours, stop suiveur k_trail×ATR, sortie sur cassure opposée de 10 jours.
+    filtre=True : on refuse une entrée qui va FRANCHEMENT contre le fondamental (achat si composite ≤ −seuil, etc.)."""
+    c = compo.reindex(D.index, method="ffill").shift(1).to_numpy()   # verdict de la veille (pas de fuite)
+    o, h, l, cl = (D[x].to_numpy() for x in ("open", "high", "low", "close"))
+    a = BT.atr(D, 20).to_numpy()
+    hh, ll = D["high"].rolling(n).max().shift(1).to_numpy(), D["low"].rolling(n).min().shift(1).to_numpy()
+    h10, l10 = D["high"].rolling(10).max().shift(1).to_numpy(), D["low"].rolling(10).min().shift(1).to_numpy()
+    out, i, N = [], max(n, 21), len(D)
+    mois = {}
+    while i < N - 1:
+        d = 1 if cl[i] > hh[i] else (-1 if cl[i] < ll[i] else 0)
+        if not d or not np.isfinite(a[i]):
+            i += 1
+            continue
+        if filtre and np.isfinite(c[i]) and ((d > 0 and c[i] <= -seuil) or (d < 0 and c[i] >= seuil)):
+            i += 1                      # tendance contre un fondamental franchement opposé : on ne prend pas
+            continue
+        mcle = (D.index[i].year, D.index[i].month)
+        if mois.get(mcle, 0) >= PLAFOND_MOIS:
+            i += 1
+            continue
+        k = i + 1
+        e, risque = o[k], k_init * a[i]
+        stop, extreme, j = e - d * risque, cl[i], k
+        sortie = None
+        while j < N:
+            if d > 0 and l[j] <= stop or d < 0 and h[j] >= stop:
+                sortie = (min(o[j], stop) if d > 0 else max(o[j], stop))
+                break
+            extreme = max(extreme, cl[j]) if d > 0 else min(extreme, cl[j])
+            stop = max(stop, extreme - k_trail * a[j]) if d > 0 else min(stop, extreme + k_trail * a[j])
+            if j + 1 < N and ((d > 0 and cl[j] < l10[j]) or (d < 0 and cl[j] > h10[j])):
+                sortie, j = o[j + 1], j + 1
+                break
+            j += 1
+        if sortie is None:
+            sortie, j = cl[N - 1], N - 1
+        out.append(BT.trade(D.index[k], d, e, sortie, risque, max(0, j - k), cout))
+        mois[mcle] = mois.get(mcle, 0) + 1
+        i = j + 1
+    return out
+
+
+# ---------------------------------------------------------------------------
 # STRATÉGIE : fondamental (sens) + repli ou cassure (moment)
 # ---------------------------------------------------------------------------
 
@@ -313,6 +361,41 @@ def main():
     if tr:
         ann = pd.DataFrame(tr).assign(an=lambda x: pd.to_datetime(x["t"]).dt.year).groupby("an")["R"].agg(["count", "sum"])
         L += ["", "Par année (R, tout l'historique) : " + ", ".join(f"{int(k)} : {v['sum']:+.1f} ({int(v['count'])} tr)" for k, v in ann.iterrows())]
+
+    # ----- SUIVI DE TENDANCE : avec et sans filtre fondamental -----
+    L += ["", "---", "", "# Suivi de tendance (momentum) : le fondamental aide-t-il ?", "",
+          "La recherche dit que le vrai bord sur l'or, c'est la tendance. Question : filtrer les cassures par le "
+          "fondamental (ne pas acheter une cassure quand la macro est franchement baissière, et inversement) améliore-t-il "
+          "le résultat ? On compare la MÊME stratégie de tendance, sans et avec ce filtre.", "",
+          "| Suivi de tendance | " + " | ".join(p[0] for p in BT.PERIODES) + " | Mois moyen (tout) | % mois + |",
+          "|---|" + "---|" * 5]
+    tend = {}
+    for n in (20, 55):
+        for filtre in (False, True):
+            nom_t = f"cassure {n} j · {'AVEC filtre fondamental' if filtre else 'sans filtre (pur)'}"
+            tr_t = suivi_tendance(D, compo, n=n, filtre=filtre, cout=1.0)
+            tend[nom_t] = tr_t
+            cases = [ligne_periode(tr_t, d0, d1)[0] for _, d0, d1 in BT.PERIODES]
+            bmt = bilan_mensuel(tr_t)
+            L.append(f"| {nom_t} | " + " | ".join(cases) +
+                     f" | {bmt['moy']:+.2f} % | {bmt['pos']:.0f} % |" if bmt else f"| {nom_t} | — | — | — | — | — |")
+    # verdict du filtre : moyenne des 2 longueurs, sans vs avec, sur tout l'historique
+    def moy_tot(cle_filtre):
+        vals = [bilan_mensuel(v)["moy"] for k, v in tend.items() if (("AVEC" in k) == cle_filtre) and bilan_mensuel(v)]
+        return sum(vals) / len(vals) if vals else None
+    sans, avec = moy_tot(False), moy_tot(True)
+    if sans is not None and avec is not None:
+        verdict_f = ("le filtre fondamental **améliore** le suivi de tendance" if avec > sans + 0.05
+                     else "le filtre fondamental **n'améliore pas** (voire dégrade) le suivi de tendance" if avec < sans - 0.05
+                     else "le filtre fondamental **ne change presque rien**")
+        L += ["", f"Mois moyen (tout l'historique, moyenne des deux longueurs) : **sans filtre {sans:+.2f} %**, "
+              f"**avec filtre {avec:+.2f} %**. Conclusion : {verdict_f}."]
+        # par année pour la meilleure version de chaque camp
+        meil_sans = max((k for k in tend if "sans" in k), key=lambda k: bilan_mensuel(tend[k])["moy"])
+        meil_avec = max((k for k in tend if "AVEC" in k), key=lambda k: bilan_mensuel(tend[k])["moy"])
+        for cle in (meil_sans, meil_avec):
+            ann = pd.DataFrame(tend[cle]).assign(an=lambda x: pd.to_datetime(x["t"]).dt.year).groupby("an")["R"].agg(["count", "sum"])
+            L.append(f"- **{cle}** par année (R) : " + ", ".join(f"{int(k)}: {v['sum']:+.1f}" for k, v in ann.iterrows()))
 
     L += ["", "## Ce que ça veut dire", "",
           "- 1 R = la distance au stop ; à 2 % de risque, +1 R = +2 % du compte, −1 R = −2 %.",
