@@ -3,6 +3,10 @@ name: Captures du terminal
 
 on:
   workflow_dispatch:
+    inputs:
+      script:
+        description: "Script de capture à lancer"
+        default: "outils/captures.py"
 
 permissions:
   contents: read
@@ -18,4 +22,4 @@ jobs:
           python-version: "3.12"
       - run: pip install playwright && python -m playwright install --with-deps chromium
       - name: Captures
-        run: python outils/captures.py
+        run: python "${{ github.event.inputs.script || 'outils/captures.py' }}"
