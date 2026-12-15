@@ -1,13 +1,14 @@
 # -*- coding: utf-8 -*-
 """
-POSTE DE TRAVAIL PLEIN ÉCRAN : la Vue d'ensemble tient sur un seul écran
-=======================================================================
+VUE D'ENSEMBLE
+==============
 
-Une grille fixe qui remplit exactement la fenêtre : aucun défilement de page, chaque panneau défile à l'intérieur.
-Uniquement des données, pas de paragraphes : les explications sont dans les bulles « ? » et dans les autres écrans.
+En tête, « À retenir maintenant » : le mouvement du jour et son moteur, le décor (fondamental, régime), ce que dit le plan,
+le prochain risque. Puis, rangée par rangée :
 
-  Squawk          | Décision du plan        | Graphique 15 min du plan | Niveaux en direct
-                  | Pourquoi l'or bouge     | Risque · Force · Fed     | Agenda · Sessions
+  Graphique en direct (large)                           | Décision du plan
+  Pourquoi l'or bouge     | Niveaux en direct           | Agenda · sessions
+  Fil d'actualités (squawk)                             | Marchés · risque, force, Fed
   ---------------------------- barre d'état (données, contrat, marché) ----------------------------
 """
 
@@ -46,7 +47,8 @@ def panneau(cle, titre, corps, droite="", aide="", zone=True, cl=""):
 # PANNEAUX
 # ---------------------------------------------------------------------------
 
-def p_decision(dz, statut, compte, note_ia):
+def etat_plan(dz):
+    """(mot, classe, sous-titre) du plan : le même dans le panneau Décision et dans le briefing."""
     v, o = dz["verdict"], dz.get("ordre")
     m = dz.get("marche") or {}
     t = dz.get("tend") or {}
@@ -60,6 +62,12 @@ def p_decision(dz, statut, compte, note_ia):
         mot, cl, sous = MOT[sens], ("up" if sens > 0 else "down"), "en préparation"
     else:
         mot, cl, sous = "RIEN", "flat", "pas de trade"
+    return mot, cl, sous
+
+
+def p_decision(dz, statut, compte, note_ia):
+    v, o = dz["verdict"], dz.get("ordre")
+    mot, cl, sous = etat_plan(dz)
     fiab = ""
     if statut and statut.get("statut") != "validée":      # mention discrète et honnête : la stratégie n'a pas passé le backtest
         p_ = statut.get("periodes") or {}
@@ -222,18 +230,90 @@ def barre_etat(sante_html):
     return f'<footer class="ws-etat" data-zone="ws-etat">{sante_html}</footer>'
 
 
-def bloc(a, data, ajust, compte, statut, note_ia, echelle, sante_html, salle, decision, squawk_html, now, graph_tv=None):
+IMPLIQUE = {"hausse": "le suivi de tendance est dans son élément, les cassures à la hausse portent",
+            "baisse": "les cassures à la baisse portent, acheter les replis est le piège",
+            "range": "les cassures échouent souvent : objectifs courts, prudence",
+            "transition": "signaux moins fiables : taille réduite ou attendre"}
+
+
+def briefing(a, dz, cal, now):
+    """« À retenir maintenant » : quatre phrases qui répondent aux vraies questions du trader
+    (qu'est-ce qui se passe, dans quel décor, que dit mon plan, quel est le prochain risque), plus trois repères chiffrés."""
+    P_ = a.get("pourquoi") or []
+    X = P_[0] if P_ else None
+    R = a.get("regime_or")
+    A = a.get("recherche")
+    pts = []
+    # 1. le mouvement
+    if X:
+        sens = "monte" if X["pct"] > 0.05 else ("baisse" if X["pct"] < -0.05 else "est stable")
+        mot = next((x for x in X["fonda"] if x["explique"]), None)
+        quand = "aujourd'hui" if X.get("en_cours") else f'le {JOURS[X["date"].weekday()]} {X["date"]:%d/%m}'
+        pts.append(("mvt", f'<b>L\'or {sens}</b> {quand} ({fr(X["pct"], 2, True)} %, {fr(X["var"], 0, True)} $)'
+                    + (f' — moteur principal : <b>{esc(mot["lib"])}</b>.' if mot else " — pas de moteur macro net : flux ou technique.")))
+    # 2. le décor
+    dec = []
+    if A:
+        dec.append(f'fondamental <b>{esc(A["label"].lower())}</b> ({fr(A["score"], 0, True)} / 100)')
+    if R:
+        dec.append(f'régime <b>{esc(R["lib"].lower())}</b> depuis {R["jours"]} séance{"s" if R["jours"] > 1 else ""}')
+    if dec:
+        pts.append(("dec", "Décor : " + ", ".join(dec) + (f' — {IMPLIQUE[R["regime"]]}.' if R else ".")))
+    # 3. le plan
+    v, o = dz["verdict"], dz.get("ordre")
+    nb_ok = sum(1 for f_ in dz["filtres"] if f_[2] == "ok")
+    mot_plan, cl_plan, sous_plan = etat_plan(dz)
+    if o:
+        pts.append(("plan", f'Plan : <b class="{cl_plan}">{MOT[v]}</b> ({esc(sous_plan)}) — entrée {fr(o["entree"])}, stop {fr(o["stop"])}, '
+                    f'objectif {fr(o["tp1"])}.'))
+    else:
+        deb = dz.get("debloque") or []
+        deb = deb[0] if isinstance(deb, list) and deb else (deb if isinstance(deb, str) else "")
+        etat = f'<b class="{cl_plan}">{mot_plan.lower()}</b> {esc(sous_plan)}' if mot_plan not in ("RIEN",) else "<b>pas de trade</b>"
+        pts.append(("plan", f'Plan : {etat} ({nb_ok}/5 filtres validés)' + (f' — {esc(deb[0].lower() + deb[1:])}' if deb else ".")))
+    # 4. le prochain risque
+    pro = next((e for e in cal or [] if e.get("impact") == "High" and e.get("date") and e["date"] >= now - timedelta(minutes=30)), None)
+    risque = []
+    if pro:
+        d = pro["date"]
+        risque.append(f'prochaine annonce forte <b>{esc(pro["titre"])}</b> {JOURS[d.weekday()]} {d:%H:%M} '
+                      f'(pas d\'entrée {d - timedelta(minutes=P.NEWS_MIN):%H:%M}–{d + timedelta(minutes=P.NEWS_MIN):%H:%M})')
+    if R and R["vol"] >= 1.3:
+        risque.append(f'volatilité <b>{esc(R["vol_lib"])}</b> ({fr(R["vol"], 1)}× la normale) : stop plus large, position plus petite')
+    if risque:
+        pts.append(("risk", "À surveiller : " + " ; ".join(risque) + "."))
+    li = "".join(f'<li class="br-{k}">{t}</li>' for k, t in pts)
+    # repères chiffrés
+    rep = [("Aujourd'hui", f'{fr(X["pct"], 2, True)} %' if X else "—", ("up" if X["pct"] > 0 else "down") if X and abs(X["pct"]) > 0.05 else "flat",
+            f'{fr(X["bas"], 0)} – {fr(X["haut"], 0)}' if X else "", "pourquoi"),
+           ("Plan", mot_plan, cl_plan, f"{sous_plan} · {nb_ok}/5 filtres", "technique"),
+           ("Prochaine annonce", f'{pro["date"]:%H:%M}' if pro else "—", "flat",
+            (f'{JOURS[pro["date"].weekday()]} · {pro["titre"]}' if pro else "rien d'important"), "annonces")]
+    cartes = "".join(f'<a class="br-c {c}" href="#analyse" data-aller="{cible}"><span>{esc(k)}</span><b>{esc(val)}</b><small>{esc(sous)}</small></a>'
+                     for k, val, c, sous, cible in rep)
+    return (f'<section class="br" aria-label="À retenir maintenant"><div class="br-g"><h2>À retenir maintenant</h2><ul>{li}</ul></div>'
+            f'<div class="br-cs">{cartes}</div></section>')
+
+
+def bloc(a, data, ajust, compte, statut, note_ia, echelle, sante_html, salle, decision, squawk_html, now, graph_tv=None, pouls=""):
+    """Vue d'ensemble : un briefing en tête (à retenir maintenant), puis le graphique et la décision côte à côte,
+    puis pourquoi l'or bouge, les niveaux et l'agenda, puis les marchés et le fil d'actualités. La page défile."""
     dz = a.get("decision")
     if not dz or dz.get("erreur"):
         return ""
     y, f = data["yahoo"], data["fred"]
     niv = panneau("niv", "Niveaux en direct", echelle, "", "Les niveaux du plan, de la séance et tes alertes, triés autour "
                   "du prix en direct. Une alerte sonne quand le prix en franchit un.", zone=False)
-    return (f'<div class="ws" id="ws">'
-            f'<div class="ws-c1"><div class="ws-sq" data-zone="ws-sq">{squawk_html}</div></div>'
-            f'<div class="ws-c2">{p_decision(dz, statut, compte, note_ia)}{p_pourquoi(a.get("pourquoi"))}</div>'
-            f'<div class="ws-c3">{p_graphique(dz, decision, graph_tv)}{p_marche(salle, y, f, a.get("fedwatch"))}</div>'
-            f'<div class="ws-c4">{niv}{p_agenda(data.get("cal"), now)}</div>'
+    return (f'<div class="vo" id="ws">'
+            f'<div class="vo-br" data-zone="ws-brief">{briefing(a, dz, data.get("cal"), now)}</div>'
+            + (f'<div class="vo-pl" data-zone="ws-pouls">{pouls}</div>' if pouls else "") +
+            f'<div class="vo-gr">{p_graphique(dz, decision, graph_tv)}</div>'
+            f'<div class="vo-dec">{p_decision(dz, statut, compte, note_ia)}</div>'
+            f'<div class="vo-pq">{p_pourquoi(a.get("pourquoi"))}</div>'
+            f'<div class="vo-niv">{niv}</div>'
+            f'<div class="vo-ag">{p_agenda(data.get("cal"), now)}</div>'
+            f'<div class="vo-sq ws-c1"><div class="ws-sq" data-zone="ws-sq">{squawk_html}</div></div>'
+            f'<div class="vo-mk">{p_marche(salle, y, f, a.get("fedwatch"))}</div>'
             f'</div>{barre_etat(sante_html)}')
 
 
@@ -361,6 +441,34 @@ CSS = """
 .ws-etat .dx-sante{display:flex;gap:6px 18px;border:0;background:none;padding:0;margin:0;font:500 11px var(--mono);flex-wrap:wrap;white-space:nowrap;min-width:0;flex:1}
 .ws-etat .dx-sante span{flex:none} .ws-etat .dx-sante i{flex:none}
 .ws-src{margin-left:auto;white-space:nowrap}
+/* v16 : vue d'ensemble en rangées (briefing, graphique + décision, contexte, marchés + fil) */
+.vo{display:grid;gap:10px;grid-template-columns:repeat(12,minmax(0,1fr))}
+.vo>div{min-width:0;display:grid;min-height:0}
+.vo section{margin:0}
+.vo-br,.vo-pl{grid-column:1/-1} .vo-pl .pl{margin:0}
+.vo-gr{grid-column:span 8;height:560px} .vo-dec{grid-column:span 4;height:560px}
+.vo-pq,.vo-niv,.vo-ag{grid-column:span 4;height:460px}
+.vo-sq{grid-column:span 7;height:440px} .vo-mk{grid-column:span 5;height:440px}
+.vo .ws-sq{height:100%}
+.br{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(0,1fr);gap:10px;border:1px solid var(--line);border-left:3px solid var(--brass);
+  background:linear-gradient(180deg,#0e1117,#0a0b0f);padding:14px 16px}
+.br h2{margin:0 0 8px;font:700 12px var(--titre);letter-spacing:.16em;text-transform:uppercase;color:var(--brass)}
+.br ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:7px}
+.br li{position:relative;padding-left:16px;font-size:14px;line-height:1.5;color:var(--steel)}
+.br li::before{content:"";position:absolute;left:0;top:8px;width:7px;height:7px;border-radius:50%;background:var(--brass)}
+.br li b{color:var(--ink)} .br li b.up{color:var(--up)} .br li b.down{color:var(--down)}
+.br li.br-risk::before{background:var(--amber)} .br li.br-plan::before{background:#9aa6ff}
+.br-cs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-content:start}
+.br-c{display:flex;flex-direction:column;gap:3px;padding:10px 12px;border:1px solid var(--line);border-top:2px solid #3a3f4a;background:#0b0d11;text-decoration:none;color:var(--ink);min-width:0}
+.br-c:hover{border-color:var(--brass)}
+.br-c span{font:600 9.5px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--mute)}
+.br-c b{font:700 22px var(--titre);letter-spacing:.03em;white-space:nowrap}
+.br-c small{font-size:11.5px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.br-c.up{border-top-color:var(--up)} .br-c.up b{color:var(--up)} .br-c.down{border-top-color:var(--down)} .br-c.down b{color:var(--down)}
+@media (max-width:1300px){.br{grid-template-columns:minmax(0,1fr)}.vo-gr,.vo-dec{grid-column:1/-1}.vo-dec{height:auto;max-height:640px}
+  .vo-pq,.vo-niv,.vo-ag{grid-column:span 6}.vo-ag{grid-column:1/-1;height:auto;max-height:520px}.vo-sq,.vo-mk{grid-column:1/-1}}
+@media (max-width:760px){.vo>div{grid-column:1/-1!important;height:auto!important;max-height:none}.vo-gr{height:380px!important}
+  .vo-sq{height:520px!important;order:9}.vo-mk{order:8}.vo-dec{order:-1}.vo-br{order:-2}.br-cs{grid-template-columns:repeat(3,minmax(0,1fr))}.br-c b{font-size:17px}}
 /* écrans plus petits : la grille repasse en colonnes qui défilent avec la page */
 @media (max-width:1440px){.ws{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.3fr) minmax(0,.95fr)}
   .dc-v>b{font-size:36px}}

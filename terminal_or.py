@@ -5140,7 +5140,7 @@ def bloc_ecrans(data, a, ia, accueil):
     if comp:
         contenus["direct"] = comp["graph_direct"]
         contenus["pourquoi"] = comp["pourquoi"]
-        contenus["salle"] = comp["salle"]     # les chiffres clés sont déjà en tête de la vue d'ensemble
+        contenus["salle"] = comp["salle"] + comp["chiffres"]
     cal_tv = tv("embed-widget-events.js", {"colorTheme": "dark", "isTransparent": True, "width": "100%", "height": "100%",
                                            "locale": "fr", "importanceFilter": "0,1", "countryFilter": ACTIF["tv_pays"]},
                 "Calendrier économique en direct (TradingView)")
@@ -5233,9 +5233,10 @@ def rendre_html(data, a, brief, ia=None, watch_min=None, site=False):
         st_ = labo.strategie_en_direct(labo.charger()) if labo else None
         accueil = ecran.bloc(a, data, AJUST, COMPTE, st_, note_titre, direct.carte_echelle(), direct.sante(a["decision"], a, maintenant()),
                              salle, decision, salle.bloc_squawk(salle.squawk(data, data.get("intraday"), AJUST, maintenant()), maintenant()),
-                             maintenant(), graph_tv=graphique_tv_accueil())
-        if accueil:      # bandeau de cotations en direct + pouls macro, au-dessus du poste de travail
-            accueil = bandeau_cotations() + f'<div data-zone="ws-pouls">{macro.pouls(y, f, a.get("fedwatch"), a.get("recherche"), a.get("regime_or"))}</div>' + accueil
+                             maintenant(), graph_tv=graphique_tv_accueil(),
+                             pouls=macro.pouls(y, f, a.get("fedwatch"), a.get("recherche"), a.get("regime_or")))
+        if accueil:      # bandeau de cotations en direct au-dessus de la vue d'ensemble
+            accueil = bandeau_cotations() + accueil
     if not accueil:   # mode dégradé (bougies intraday indisponibles) : marchés, explications et chiffres clés
         accueil = ('<p class="ps-avert">Bougies de l\'or indisponibles : la décision du plan et les niveaux sont en pause jusqu\'au prochain passage.</p>'
                    + salle.bloc_salle(data, a, AJUST, maintenant()) + pq_html)

@@ -598,10 +598,7 @@ CSS = """
 .mc-tete .fc{margin-top:5px;font:700 11px var(--mono);color:var(--brass);background:rgba(126,166,214,.1);border:1px solid rgba(126,166,214,.35);border-radius:2px;padding:2px 6px;letter-spacing:.04em}
 .mc-tete h2{font:700 26px var(--titre);letter-spacing:.06em;text-transform:uppercase;color:var(--ink);margin:0}
 .mc-tete p{margin:4px 0 0;color:var(--mute);font-size:14px;line-height:1.5;max-width:900px}
-/* le sous-onglet donne déjà le titre : l'en-tête se réduit à une ligne d'explication */
-.mise .mc-tete{padding:0 0 10px}
-.mise .mc-tete>.fc,.mise .mc-tete h2{display:none}
-.mise .mc-tete p{margin:0;font-size:13px;color:var(--mute)}
+.mise .mc-tete{padding:0 0 12px}
 .mise .mc-lecture{margin:0 0 14px!important}
 .mc-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:8px}
 .mc-kpi{position:relative;background:linear-gradient(180deg,#0d0f13,#090a0d);border:1px solid var(--line);border-radius:2px;padding:12px 14px;display:flex;flex-direction:column;gap:3px;min-width:0}
