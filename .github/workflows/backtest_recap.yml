@@ -36,6 +36,7 @@ jobs:
 
       - name: Télécharger les jours manquants
         timeout-minutes: 200
+        continue-on-error: true
         run: python backtest/recap_2ans.py --telecharger-seulement
 
       - name: Sauvegarder l'historique
@@ -47,7 +48,7 @@ jobs:
 
       - name: Lancer le récap
         timeout-minutes: 100
-        run: python backtest/recap_2ans.py --sortie resultats_recap
+        run: python backtest/recap_2ans.py --hors-ligne --sortie resultats_recap
 
       - name: Afficher le rapport
         if: always()

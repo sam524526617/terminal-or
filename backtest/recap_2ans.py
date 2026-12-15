@@ -53,6 +53,8 @@ RC = _module("recherche", ICI / "recherche.py")           # fondamental.py fera 
 MTF = _module("strategies_mtf", ICI / "strategies_mtf.py")
 FD = _module("fondamental", ICI / "fondamental.py")
 
+bt.PATIENT = True        # Dukascopy est parfois saturé : on télécharge lentement mais sûrement
+
 RISQUE = 2.0           # % du compte par trade, pour toutes les stratégies
 PLAFOND_MOIS = 20
 
@@ -208,7 +210,15 @@ def f(v, d=1, signe=True, suf=""):
     return s.replace(".", ",") + suf
 
 
-def rapport(res, d0, d1, or_debut, or_fin, erreurs, demo):
+def couverture(m1u, d0, d1):
+    """Part des jours ouvrés de la fenêtre pour lesquels on a des bougies 1 minute."""
+    jours = pd.bdate_range(d0, d1 - pd.Timedelta(days=1))
+    idx = m1u.index.tz_localize(None) if getattr(m1u.index, "tz", None) is not None else m1u.index
+    presents = set(pd.DatetimeIndex(idx).normalize().unique())
+    return 100 * sum(1 for j in jours if j in presents) / max(1, len(jours))
+
+
+def rapport(res, d0, d1, or_debut, or_fin, erreurs, demo, couv=None):
     lignes = []
     for fam, dico in res.items():
         for nom, (df1, df2) in dico.items():
@@ -224,6 +234,9 @@ def rapport(res, d0, d1, or_debut, or_fin, erreurs, demo):
          f"Même fenêtre, mêmes mesures, même risque pour toutes : **{RISQUE:.0f} % du compte par trade** (1 R = la distance "
          f"au stop, donc +1 R = +{RISQUE:.0f} %). Rendement mensuel non composé ; un mois sans trade compte 0 %. "
          f"Les règles des stratégies n'ont pas changé : seule la fenêtre de lecture est réduite aux 2 dernières années.", ""]
+    if couv is not None:
+        L += [f"Données 1 minute (plan, MTF, dérive de nuit, range asiatique) disponibles sur **{couv:.0f} %** des jours ouvrés "
+              f"de la fenêtre" + (" — trous importants : ces familles sont à lire avec prudence." if couv < 90 else "."), ""]
     if var_or is not None:
         L += [f"**Le régime de ces 2 ans** : l'or est passé de {or_debut:,.0f} $ à {or_fin:,.0f} $ "
               f"(**{var_or:+.0f} %**). Une stratégie acheteuse ou suiveuse de tendance est avantagée par ce décor.".replace(",", " "), ""]
@@ -275,7 +288,9 @@ def main():
     ap.add_argument("--sortie", default="resultats_recap")
     ap.add_argument("--demo", action="store_true")
     ap.add_argument("--telecharger-seulement", action="store_true")
+    ap.add_argument("--hors-ligne", action="store_true", help="n'utiliser que les bougies déjà en cache")
     a = ap.parse_args()
+    bt.HORS_LIGNE = a.hors_ligne
 
     aujourdhui = date.today()
     d0, d1 = fenetre(aujourdhui)
@@ -320,7 +335,7 @@ def main():
     m1d = bt.horloge(m1u)["close"]
     m1d = m1d[(m1d.index >= d0) & (m1d.index < d1)]
     or_debut, or_fin = (float(m1d.iloc[0]), float(m1d.iloc[-1])) if len(m1d) else (None, None)
-    txt = rapport(res, d0, d1, or_debut, or_fin, erreurs, a.demo)
+    txt = rapport(res, d0, d1, or_debut, or_fin, erreurs, a.demo, couverture(m1u, d0, d1))
     out = Path(a.sortie)
     out.mkdir(parents=True, exist_ok=True)
     (out / "recap_2ans.md").write_text(txt, encoding="utf-8")

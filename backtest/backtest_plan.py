@@ -60,6 +60,10 @@ def log(*a):
 
 SESSION = requests.Session()
 SESSION.headers.update(UA)
+# Mode patient (serveur Dukascopy lent ou saturé) : moins de requêtes à la fois, délais plus longs, plusieurs passes
+# sur les jours ratés, et pas d'abandon rapide. Activé par le récap sur 2 ans (PATIENT = True).
+PATIENT = False
+HORS_LIGNE = False   # True : n'utiliser que les jours déjà en cache (aucun téléchargement)
 
 
 def telecharger_jour(j, dossier):
@@ -67,12 +71,14 @@ def telecharger_jour(j, dossier):
     f = dossier / f"{j:%Y%m%d}.bi5"
     if f.exists():
         return f, "cache"
+    if HORS_LIGNE:
+        return None, "vide"
     url = URL_DUKA.format(inst=INSTRUMENT["nom"], y=j.year, m=j.month - 1, d=j.day)   # mois numérotés à partir de 0 chez Dukascopy
     ancien = j < date.today() - timedelta(days=3)
     erreur = "?"
-    for essai in range(3):
+    for essai in range(5 if PATIENT else 3):
         try:
-            r = SESSION.get(url, timeout=(8, 25))
+            r = SESSION.get(url, timeout=(15, 75) if PATIENT else (8, 25))
             if r.status_code == 404:
                 if ancien:
                     f.write_bytes(b"")
@@ -83,7 +89,7 @@ def telecharger_jour(j, dossier):
             return cible, "ok"
         except Exception as e:
             erreur = f"{type(e).__name__}: {str(e)[:80]}"
-            time.sleep(1.5 * (essai + 1))
+            time.sleep((4 if PATIENT else 1.5) * (essai + 1))
     return None, erreur
 
 
@@ -114,22 +120,31 @@ def telecharger(debut, fin, dossier):
     deja = sum(1 for j in jours if (dossier / f"{j:%Y%m%d}.bi5").exists())
     log(f"Dukascopy {INSTRUMENT['nom']} : {len(jours)} jours, {deja} déjà en cache, {len(jours) - deja} à télécharger")
     fichiers, echecs, t0 = {}, {}, time.time()
-    with cf.ThreadPoolExecutor(16) as ex:
-        futurs = {ex.submit(telecharger_jour, j, dossier): j for j in jours}
-        for k, fu in enumerate(cf.as_completed(futurs), 1):
-            j = futurs[fu]
-            f, statut = fu.result()
-            if f is None and statut != "vide":
-                echecs[j] = statut
-            elif f is not None:
-                fichiers[j] = f
-            if k == 40 and len(echecs) >= 32:
-                exemple = next(iter(echecs.values()))
-                ex.shutdown(wait=False, cancel_futures=True)
-                raise SystemExit(f"Dukascopy refuse ou ne répond pas ({len(echecs)} échecs sur 40 premiers jours). "
-                                 f"Exemple : {exemple}")
-            if k % 100 == 0 or k == len(jours):
-                log(f"  {k}/{len(jours)} jours · {len(echecs)} échecs · {time.time() - t0:.0f} s")
+    a_faire = jours
+    for passe in range(1, (4 if PATIENT and not HORS_LIGNE else 1) + 1):
+        if passe > 1:
+            a_faire = sorted(echecs)
+            if not a_faire:
+                break
+            log(f"  passe {passe} : nouvel essai sur {len(a_faire)} jours ratés (pause 60 s)")
+            time.sleep(60)
+            echecs = {}
+        with cf.ThreadPoolExecutor(5 if PATIENT else 16) as ex:
+            futurs = {ex.submit(telecharger_jour, j, dossier): j for j in a_faire}
+            for k, fu in enumerate(cf.as_completed(futurs), 1):
+                j = futurs[fu]
+                f, statut = fu.result()
+                if f is None and statut != "vide":
+                    echecs[j] = statut
+                elif f is not None:
+                    fichiers[j] = f
+                if not PATIENT and k == 40 and len(echecs) >= 32:
+                    exemple = next(iter(echecs.values()))
+                    ex.shutdown(wait=False, cancel_futures=True)
+                    raise SystemExit(f"Dukascopy refuse ou ne répond pas ({len(echecs)} échecs sur 40 premiers jours). "
+                                     f"Exemple : {exemple}")
+                if k % 100 == 0 or k == len(a_faire):
+                    log(f"  {k}/{len(a_faire)} jours · {len(echecs)} échecs · {time.time() - t0:.0f} s")
     if echecs:
         log(f"  {len(echecs)} jours en échec, par ex. {next(iter(echecs.values()))}")
     return fichiers
