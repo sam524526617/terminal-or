@@ -180,7 +180,8 @@ def semaine(cal, barres, ajust, now, type_fn):
                       f'<td><i class="ec-imp {"fort" if e["impact"] == "High" else ""}" title="{"impact fort" if e["impact"] == "High" else "impact moyen"}"></i></td>'
                       f'<td><b>{esc(nom or e["titre"])}</b>{sous}</td>'
                       f'<td class="num">{esc(e.get("prevision") or "—")}</td><td class="num">{esc(e.get("precedent") or "—")}</td>'
-                      f'<td class="num ec-reel">{esc(e.get("reel") or ("" if passe else "à venir"))}</td>'
+                      f'<td class="num ec-reel">{esc(e.get("reel") or ("" if passe else "à venir"))}'
+                      f'{"<sup class=ec-src title=\'Chiffre reconstitué depuis FRED (indice officiel), en attendant que ForexFactory le publie\'>FRED</sup>" if e.get("reel_src") == "FRED" else ""}</td>'
                       f'<td class="num {"up" if sens > 0 else "down" if sens < 0 else ""}">{fmt_ecart(ec, u) if ec is not None else ""}</td>'
                       f'<td class="{"up" if sens > 0 else "down" if sens < 0 else "flat"}">'
                       f'{"" if ec is None else ("soutien" if sens > 0 else "pression" if sens < 0 else "conforme")}</td>'
@@ -194,7 +195,9 @@ def semaine(cal, barres, ajust, now, type_fn):
             f'« Inverse » = l\'or a réagi à l\'opposé de la surprise, souvent l\'information la plus utile de la journée.</p>'
             f'<div class="tbl"><table class="ec-tab"><thead><tr><th>Heure</th><th></th><th>Annonce</th><th>Prévu</th><th>Précédent</th>'
             f'<th>Réel</th><th>Surprise</th><th>Pour l\'or</th><th>Or 15 min</th><th>Or 1 h</th><th>Réaction</th></tr></thead>'
-            f'<tbody>{corps}</tbody></table></div></section>')
+            f'<tbody>{corps}</tbody></table></div>'
+            f'{"<p class=ec-note><sup>FRED</sup> chiffre reconstitué depuis FRED (indice officiel de la Fed de St. Louis), en attendant que ForexFactory publie le sien.</p>" if any(e.get("reel_src") == "FRED" for e in evts) else ""}'
+            f'</section>')
 
 
 def stats_types(reactions_types):
@@ -246,6 +249,9 @@ CSS = """
 .ec-tab tr.ec-passe td{color:var(--mute)} .ec-tab tr.ec-passe td b{color:var(--ink)}
 .ec-tab tr.ec-fort td b{color:var(--ink)}
 .ec-tab td.ec-reel{color:var(--ink);font-weight:700}
+.ec-src{font-size:8.5px;font-weight:700;color:var(--brass);margin-left:3px;letter-spacing:.04em;cursor:help;vertical-align:super}
+.ec-note{margin:6px 2px 0;font-size:11px;color:var(--mute)}
+.ec-note sup{color:var(--brass);font-weight:700}
 .ec-imp{display:inline-block;width:9px;height:9px;border-radius:50%;background:#55555e} .ec-imp.fort{background:var(--amber)}
 .ec-mini{display:inline-block;vertical-align:middle} .ec-mini polyline{fill:none;stroke-width:1.5}
 .ec-mini.up polyline{stroke:var(--up)} .ec-mini.down polyline{stroke:var(--down)} .ec-mini .t0{stroke:#55555e;stroke-dasharray:2 2}

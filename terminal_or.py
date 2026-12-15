@@ -517,7 +517,54 @@ def collecter():
             except Exception as e:
                 noter(nom, False, (str(e) or type(e).__name__)[:160])
     completer_taux(data)
+    completer_calendrier_fred(data, maintenant())
     return data
+
+
+# ForexFactory remplit parfois le résultat d'une annonce avec des heures de retard. Pour le PPI (prix à la
+# production), FRED publie l'indice le jour même : quand le calendrier reste vide alors que l'annonce est passée,
+# on reconstruit le m/m depuis FRED et on le marque comme tel (reel_src = "FRED"), sans jamais écraser un
+# chiffre déjà donné par ForexFactory. On ne touche qu'aux deux séries sûres (PPI m/m et Core PPI m/m).
+PPI_FRED = [
+    (lambda t: bool(re.fullmatch(r"\s*core ppi m/m\s*", t, re.I)), "ppi_core"),
+    (lambda t: bool(re.fullmatch(r"\s*ppi m/m\s*", t, re.I)), "ppi"),
+]
+
+
+def _mm_fred(serie, mois_ref):
+    """m/m (%) d'une série d'indice mensuel FRED, mais seulement si sa dernière obs est bien le mois de référence
+    attendu (sinon FRED n'a pas encore publié ce mois : on ne devine rien)."""
+    if serie is None or len(serie) < 2:
+        return None
+    der = serie.index[-1]
+    if (der.year, der.month) != (mois_ref.year, mois_ref.month):
+        return None
+    v, p = float(serie.iloc[-1]), float(serie.iloc[-2])
+    if not p:
+        return None
+    mm = (v / p - 1) * 100
+    return 0.0 if round(mm, 1) == 0 else round(mm, 1)
+
+
+def completer_calendrier_fred(data, now):
+    cal, fred = data.get("cal") or [], data.get("fred") or {}
+    if not cal or not fred:
+        return
+    rempli = 0
+    for e in cal:
+        if e.get("reel") or e["date"] > now:            # déjà rempli, ou pas encore publié
+            continue
+        cle = next((k for test, k in PPI_FRED if test(e.get("titre", ""))), None)
+        if not cle:
+            continue
+        mois_ref = (e["date"].replace(day=1) - timedelta(days=1)).replace(day=1)  # le mois précédant la publication
+        mm = _mm_fred(fred.get(cle), mois_ref)
+        if mm is None:
+            continue
+        e["reel"] = f"{mm:.1f}%"                         # même style que ForexFactory ("-0.1%", "0.2%")
+        e["reel_src"] = "FRED"
+        rempli += 1
+    noter("Calendrier : rattrapage PPI via FRED", True, f"{rempli} chiffre(s) complété(s)" if rempli else "rien à compléter")
 
 
 # ---------------------------------------------------------------------------

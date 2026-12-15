@@ -100,6 +100,8 @@ FRED = {
     "cpi": ("CPIAUCSL", "CPI"),
     "cpi_core": ("CPILFESL", "CPI core"),
     "pce_core": ("PCEPILFE", "PCE core"),
+    "ppi": ("PPIFIS", "PPI (prix à la production, demande finale)"),
+    "ppi_core": ("PPIFES", "PPI core (demande finale hors alim. et énergie)"),
     "chomage": ("UNRATE", "Taux de chômage"),
     "nfp": ("PAYEMS", "Emplois non agricoles"),
     "claims": ("ICSA", "Inscriptions hebdo au chômage"),
