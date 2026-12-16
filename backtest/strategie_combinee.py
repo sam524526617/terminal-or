@@ -57,16 +57,17 @@ def fx(v, d=1, s=True, u=""):
 
 
 # ---------------------------------------------------------------- moteur
-def backtest(D, reg, fond, regime, fonda, timing, cout=1.0, k_stop=2.0, tp_r=2.0, jours_max=20):
-    """regime : bool. fonda : None, 'pas_contre' ou 'confirme'. timing : 'repli' ou 'cassure'."""
+def backtest(D, reg, fond, regime, fonda, timing, cout=1.0, k_stop=2.0, tp_r=2.0, jours_max=20, seuil_rsi=15,
+             debut=None, rng=None, p_hasard=0.1):
+    """regime : bool. fonda : None, 'pas_contre' ou 'confirme'. timing : 'repli', 'cassure' ou 'hasard' (entrée tirée
+    au sort avec la probabilité p_hasard, dans le sens du régime : sert de témoin pour mesurer ce qu'apporte le repli)."""
     o, h, l, cl = (D[x].to_numpy() for x in ("open", "high", "low", "close"))
     a = BT.atr(D, 20).to_numpy()
     r2 = BT.rsi(D["close"], 2).to_numpy()
     hh = D["high"].rolling(20).max().shift(1).to_numpy()
     ll = D["low"].rolling(20).min().shift(1).to_numpy()
     N, out, i = len(D), [], 0
-    debut = D.index.searchsorted(DEBUT_TRADES)
-    i = max(debut, 25)
+    i = max(D.index.searchsorted(debut if debut is not None else DEBUT_TRADES), 25)
 
     def permis(s, j):
         if regime and reg[j] != ("hausse" if s > 0 else "baisse"):
@@ -86,7 +87,9 @@ def backtest(D, reg, fond, regime, fonda, timing, cout=1.0, k_stop=2.0, tp_r=2.0
             i += 1
             continue
         if timing == "repli":
-            s = 1 if r2[i] < 15 else (-1 if r2[i] > 85 else 0)
+            s = 1 if r2[i] < seuil_rsi else (-1 if r2[i] > 100 - seuil_rsi else 0)
+        elif timing == "hasard":
+            s = (1 if reg[i] == "hausse" else -1 if reg[i] == "baisse" else 0) if rng.random() < p_hasard else 0
         else:
             s = 1 if cl[i] > hh[i] else (-1 if cl[i] < ll[i] else 0)
         if not s or not permis(s, i):
