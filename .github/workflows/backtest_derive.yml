@@ -20,7 +20,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: pip install pandas numpy requests tzdata
+      - run: pip install pandas numpy requests tzdata numba "yfinance==0.2.65"
       - name: Récupérer les bougies déjà téléchargées
         uses: actions/cache/restore@v6
         with:
