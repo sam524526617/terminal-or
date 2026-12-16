@@ -221,7 +221,7 @@ def rapport(G, autres):
         L.append(f"{ok} épreuves sur {len(verdicts)} réussies : un avantage probable mais pas démontré. À suivre en direct, "
                  "petit, sans y engager plus.")
     else:
-        L.append(f"Seulement {ok} épreuves sur {len(verdicts)} : le bon résultat de 2017-2026 était surtout de la chance ou du "
+        L.append(f"Seulement {ok} épreuve{"s" if ok > 1 else ""} sur {len(verdicts)} : le bon résultat de 2017-2026 était surtout de la chance ou du "
                  "décor. Pas une stratégie solide.")
     L += ["", "Mesure du passé, pas une promesse."]
     return "\n".join(L)
