@@ -117,7 +117,7 @@ def backtest(D, reg, fond, regime, fonda, timing, cout=1.0, k_stop=2.0, tp_r=2.0
         out.append(BT.trade(D.index[k], s, e, sortie, risque, max(0, j - k), cout))
         i = j + 1
     if not out:
-        return pd.Series(dtype=float)
+        return pd.Series(dtype=float, index=pd.DatetimeIndex([]))
     df = pd.DataFrame(out)
     return pd.Series(df["R"].to_numpy(), index=pd.DatetimeIndex(df["t"]))
 
@@ -263,7 +263,11 @@ def main():
         DEBUT_TRADES, COUPURE = D.index[300], D.index[1500]
     else:
         D, y, f = FD.charger("2006-06-01", periode="max")
+    if "or" not in y:                       # Yahoo rate parfois GC=F dans le téléchargement groupé
+        y["or"] = D["close"]
     compo = FD.composite_quotidien(y, f)
+    if compo is None or compo.dropna().empty or (not a.demo and len(f) < 4):
+        raise SystemExit(f"Fondamental incomplet (FRED : {len(f)} séries) : test arrêté plutôt que faussé.")
     txt = rapport(D, compo)
     Path(a.sortie).mkdir(exist_ok=True)
     (Path(a.sortie) / "strategie_combinee.md").write_text(txt, encoding="utf-8")
