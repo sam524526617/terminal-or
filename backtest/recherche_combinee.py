@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-RECHERCHE DE STRATÉGIES EN IMBRIQUANT LES INDICATEURS (or, bougies 1 heure, 2008-2026)
+RECHERCHE DE STRATÉGIES EN IMBRIQUANT LES INDICATEURS (or, bougies 1 heure)
 ======================================================================================
 
 On assemble des briques et on essaie toutes les combinaisons :
@@ -17,11 +17,11 @@ est payé, y compris aux heures où il s'élargit). Si stop et objectif sont tou
 Une seule position à la fois par stratégie.
 
 Méthode pour ne pas se mentir (le piège : sur des milliers d'essais, certains « marchent » par hasard) :
-  1. RECHERCHE sur 2008-2016 : classement par la solidité statistique (t = moyenne ÷ écart-type × √n), 150 trades minimum ;
+  1. RECHERCHE (2008-2016, ou 2022-2024 avec --recent) : classement par la solidité statistique (t = moyenne ÷ écart-type × √n), 150 trades minimum ;
   2. TÉMOIN DU HASARD : même recherche, mêmes nombres de trades, mais entrées tirées au sort → jusqu'où monte le
      « meilleur » par pure chance. Seules les stratégies qui dépassent ce niveau sont gardées ;
-  3. VALIDATION sur 2017-2021 (moyenne > 0 et t > 1) ;
-  4. TEST FINAL sur 2022-2026, regardé une seule fois, pour celles qui ont passé 1 à 3.
+  3. VALIDATION (2017-2021, ou 2025) (moyenne > 0 et t > 1) ;
+  4. TEST FINAL (2022-2026, ou 2026), regardé une seule fois, pour celles qui ont passé 1 à 3.
 
 Lancement : python backtest/recherche_combinee.py  (bougies BID+ASK du cache Dukascopy ; --demo pour un essai)
 """
@@ -262,10 +262,13 @@ def rapport(bid, ask, compo):
         f = " + ".join(x["filtres"]) if x["filtres"] else "aucun filtre"
         return f'{"Achat" if x["sens"] > 0 else "Vente"} · {x["decl"]} · {f} · stop {fx(x["k"], 1, False)} ATR, objectif {fx(x["tp"], 0, False)} R'
 
-    L = ["# Recherche de stratégies en imbriquant les indicateurs (or, H1, 2008-2026)", "",
+    an = lambda p: p[0][:4]
+    titre_p = f"{an(P_RECH)}-{T[-1]:%Y}"
+    L = [f"# Recherche de stratégies en imbriquant les indicateurs (or, H1, {titre_p})", "",
          f"Bougies 1 heure Dukascopy BID et ASK de {T[0]:%m/%Y} à {T[-1]:%m/%Y}. Achat au prix ASK, vente au prix BID (écart réel payé). "
          f"**{len(strategies)} stratégies** essayées (4 déclencheurs × {len(combos)} combinaisons de filtres × 2 sens × 9 sorties). "
-         f"Recherche 2008-2016, validation 2017-2021, test final 2022-2026. {MIN_TRADES} trades minimum en recherche. "
+         f"Recherche {P_RECH[0][:7]} → {P_RECH[1][:7]}, validation {P_VALID[0][:7]} → {P_VALID[1][:7]}, test final à partir de {P_TEST[0][:7]}. "
+         f"{MIN_TRADES} trades minimum en recherche. "
          "1 R = la perte si le stop est touché.", ""]
     L += ["## 1. Le niveau du hasard", "",
           f"Même recherche avec des entrées tirées au sort ({N_HASARD} fois) : la « meilleure » stratégie atteint par pure chance un t "
@@ -273,8 +276,8 @@ def rapport(bid, ask, compo):
           f"Le meilleur t réel est **{fx(ok[0]['t'], 2, False) if ok else '—'}**.", "",
           "Lecture : une stratégie qui ne dépasse pas ce niveau peut très bien n'être qu'un coup de chance, même si son total paraît beau.", ""]
 
-    L += ["## 2. Les 25 meilleures en recherche (2008-2016), puis leur validation et leur test", "",
-          "| # | Stratégie | Recherche : trades | Moy. | t | Au-dessus du hasard ? | Validation 2017-21 : moy. (t) | Test 2022-26 : moy. (t, trades) |",
+    L += ["## 2. Les 25 meilleures en recherche, puis leur validation et leur test", "",
+          "| # | Stratégie | Recherche : trades | Moy. | t | Au-dessus du hasard ? | Validation : moy. (t, trades) | Test final : moy. (t, trades) |",
           "|---|---|---|---|---|---|---|---|"]
     lookup = {(dn, c, s, k, tp): m for dn, c, s, k, tp, m in strategies}
     finales = []
@@ -282,18 +285,18 @@ def rapport(bid, ask, compo):
         m = lookup[(x["decl"], x["filtres"], x["sens"], x["k"], x["tp"])]
         v = stat(evaluer(m, x["k"], x["tp"], x["sens"], m_v)[0])
         dessus = x["t"] > seuil
-        valide = dessus and v["n"] >= 30 and v["moy"] > 0 and v["t"] > 1
+        valide = dessus and v["n"] >= (15 if MIN_TRADES < 100 else 30) and v["moy"] > 0 and v["t"] > 1
         tst = ""
         if valide:
             t_ = stat(evaluer(m, x["k"], x["tp"], x["sens"], m_t)[0])
             finales.append((x, v, t_))
             tst = f'{fx(t_["moy"])} ({fx(t_["t"], 1, False)}, {t_["n"]})'
         L.append(f'| {i} | {nom(x)} | {x["n"]} | {fx(x["moy"])} | **{fx(x["t"], 2, False)}** | {"oui" if dessus else "non"} | '
-                 f'{fx(v["moy"])} ({fx(v["t"], 1, False)}) | {tst or "non testée"} |')
+                 f'{fx(v["moy"])} ({fx(v["t"], 1, False)}, {v["n"]}) | {tst or "non testée"} |')
     L.append("")
 
     # familles : combien de stratégies positives par déclencheur / sens (vue d'ensemble, pas de sélection)
-    L += ["## 3. Vue d'ensemble par famille (recherche 2008-2016, part des stratégies à moyenne positive)", "",
+    L += ["## 3. Vue d'ensemble par famille (période de recherche, part des stratégies à moyenne positive)", "",
           "| Déclencheur | Achats | Ventes |", "|---|---|---|"]
     for dn in decl:
         cel = []
@@ -304,17 +307,17 @@ def rapport(bid, ask, compo):
     L.append("")
 
     L += ["## Verdict", ""]
-    gagnantes = [(x, v, t_) for x, v, t_ in finales if t_["n"] >= 30 and t_["moy"] > 0 and t_["t"] > 1]
+    gagnantes = [(x, v, t_) for x, v, t_ in finales if t_["n"] >= (10 if MIN_TRADES < 100 else 30) and t_["moy"] > 0 and t_["t"] > 1]
     if not finales:
         L.append("Aucune stratégie ne dépasse le niveau du hasard ET ne tient en validation : en imbriquant ces indicateurs, "
                  "on ne trouve rien qui ne s'explique pas par la chance. **Pas de stratégie rentable démontrée.**")
     elif not gagnantes:
-        L.append(f"{len(finales)} stratégie(s) ont passé la recherche et la validation, mais aucune ne tient sur le test final 2022-2026. "
+        L.append(f"{len(finales)} stratégie(s) ont passé la recherche et la validation, mais aucune ne tient sur le test final. "
                  "**Pas de stratégie rentable démontrée.**")
     else:
         L.append(f"**{len(gagnantes)} stratégie(s) passent les trois étapes** (au-dessus du hasard, validation, test final) :")
         for x, v, t_ in gagnantes:
-            L.append(f'- {nom(x)} : test 2022-2026 {fx(t_["moy"])} R par trade sur {t_["n"]} trades (t {fx(t_["t"], 1, False)}).')
+            L.append(f'- {nom(x)} : test final {fx(t_["moy"])} R par trade sur {t_["n"]} trades (t {fx(t_["t"], 1, False)}).')
         L.append("")
         L.append("C'est un candidat sérieux, pas une certitude : à suivre en direct, petit, avant d'y engager du risque.")
     L += ["", "Mesure du passé, pas une promesse."]
@@ -325,10 +328,14 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--demo", action="store_true")
     ap.add_argument("--sortie", default="resultats_derive")
+    ap.add_argument("--recent", action="store_true", help="recherche 2022-2024, validation 2025, test 2026")
     a = ap.parse_args()
     compo = None
+    global P_RECH, P_VALID, P_TEST, N_HASARD, MIN_TRADES
+    if a.recent:
+        P_RECH, P_VALID, P_TEST = ("2022-01-01", "2025-01-01"), ("2025-01-01", "2026-01-01"), ("2026-01-01", "2100-01-01")
+        MIN_TRADES = 60
     if a.demo:
-        global P_RECH, P_VALID, P_TEST, N_HASARD, MIN_TRADES
         rng = np.random.default_rng(1)
         idx = pd.date_range("2014-01-01", "2018-01-01", freq="1h", tz="UTC")
         cl = 1300 + np.cumsum(rng.normal(0, 2, len(idx)))
@@ -339,7 +346,7 @@ def main():
         N_HASARD, MIN_TRADES = 2, 60
     else:
         from derive_nuit_ask import charger_les_deux
-        bid, ask = charger_les_deux("2007-01-01")
+        bid, ask = charger_les_deux("2020-06-01" if a.recent else "2007-01-01")
         try:
             import fondamental as FD
             D, y, f = FD.charger("2006-06-01", periode="max")

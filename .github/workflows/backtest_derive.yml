@@ -7,6 +7,9 @@ on:
       script:
         description: "Script à lancer"
         default: derive_nuit.py
+      options:
+        description: "Options du script (ex. --recent)"
+        default: ""
 
 permissions:
   contents: read
@@ -29,7 +32,7 @@ jobs:
           restore-keys: dukascopy-h1-
       - name: Lancer le test
         timeout-minutes: 100
-        run: python backtest/${{ inputs.script || 'derive_nuit.py' }} --sortie resultats_derive
+        run: python backtest/${{ inputs.script || 'derive_nuit.py' }} --sortie resultats_derive ${{ inputs.options }}
       - name: Sauvegarder les bougies
         if: always()
         uses: actions/cache/save@v6
