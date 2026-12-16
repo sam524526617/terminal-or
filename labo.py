@@ -84,7 +84,9 @@ def recap_2ans():
             f'<div class="tbl"><table class="lb-tab lb-recap"><thead><tr><th>#</th><th>Stratégie</th><th>Trades (par mois)</th><th>Mois moyen</th>'
             f'<th>Mois gagnants</th><th>Pire baisse</th><th>An 1</th><th>An 2</th><th>Fiabilité</th></tr></thead><tbody>{corps}</tbody></table></div>'
             f'<p class="lb-note">À lire avec prudence : la meilleure est choisie après coup parmi ~25 variantes, et sur 2 ans où l\'or a fortement monté, '
-            f'tout ce qui achète est avantagé. La dérive de nuit, en tête, ne fait qu\'acheter ; il faut encore la vérifier sur des années de baisse. '
+            f'tout ce qui achète est avantagé. <b>La dérive de nuit, en tête, est invalidée</b> : refaite au vrai prix d\'achat (bougies ASK), '
+            f'elle perd, car son gain venait de l\'écart de prix très large à la réouverture de 18 h New York, impossible à capturer en vrai '
+            f'(backtest/derive_nuit_ask_resultats.md). '
             f'Mesure du passé, pas une promesse.</p></section>')
 
 
