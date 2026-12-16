@@ -3,6 +3,10 @@ name: Backtest dérive de nuit
 
 on:
   workflow_dispatch:
+    inputs:
+      script:
+        description: "Script à lancer"
+        default: derive_nuit.py
 
 permissions:
   contents: read
@@ -25,7 +29,7 @@ jobs:
           restore-keys: dukascopy-h1-
       - name: Lancer le test
         timeout-minutes: 100
-        run: python backtest/derive_nuit.py --sortie resultats_derive
+        run: python backtest/${{ inputs.script || 'derive_nuit.py' }} --sortie resultats_derive
       - name: Sauvegarder les bougies
         if: always()
         uses: actions/cache/save@v6
@@ -34,4 +38,4 @@ jobs:
           key: dukascopy-h1-${{ github.run_id }}
       - name: Afficher le rapport
         if: always()
-        run: test -f resultats_derive/derive_nuit.md && cat resultats_derive/derive_nuit.md >> "$GITHUB_STEP_SUMMARY" || true
+        run: cat resultats_derive/*.md >> "$GITHUB_STEP_SUMMARY" || true
