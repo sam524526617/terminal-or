@@ -88,7 +88,7 @@ def simuler(sig, mode, OA, HA, LA, CA, OB, HB, LB, CB, A, SL, SH, DHI, DLO, sens
         else:
             stop = SL[i] - 0.25 * A[i] if sens > 0 else SH[i] + 0.25 * A[i]
         r = (prix - stop) if sens > 0 else (stop - prix)
-        if r <= 0.05 * A[i]:
+        if not np.isfinite(r) or r <= 0.05 * A[i]:
             occupe = k_fill
             continue
         cible = prix + sens * TP * r
