@@ -39,7 +39,7 @@ FOND = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(FOND)
 
 URL_FRED = "https://fred.stlouisfed.org/graph/fredgraph.csv?id={code}"
-UA = {"User-Agent": "Mozilla/5.0 (backtest terminal-or)"}
+UA = {"User-Agent": "curl/8.5.0"}   # la FRED laisse en attente les « navigateurs » venant de GitHub, pas les scripts
 OBJECTIF_MENSUEL = 3.0        # % par mois visé
 RISQUE = 2.0                 # % du compte par trade
 PLAFOND_MOIS = 20            # trades maximum par mois
@@ -57,7 +57,7 @@ def log(*a):
 def _fred(code):
     for essai in range(3):
         try:
-            r = requests.get(URL_FRED.format(code=code), timeout=90, headers=UA)
+            r = requests.get(URL_FRED.format(code=code), timeout=(15, 60), headers=UA)
             r.raise_for_status()
             d = pd.read_csv(io.StringIO(r.text))
             d.columns = ["date", "v"]
