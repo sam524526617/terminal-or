@@ -65,9 +65,11 @@ def etat_plan(dz):
     return mot, cl, sous
 
 
-def p_decision(dz, statut, compte, note_ia):
+def p_decision(dz, statut, compte, note_ia, R=None):
     v, o = dz["verdict"], dz.get("ordre")
     mot, cl, sous = etat_plan(dz)
+    import regime
+    gf = regime.badge(R, {"up": 1, "down": -1}.get(cl, 0)) if cl in ("up", "down") else ""
     fiab = ""
     if statut and statut.get("statut") != "validée":      # mention discrète et honnête : la stratégie n'a pas passé le backtest
         p_ = statut.get("periodes") or {}
@@ -80,7 +82,7 @@ def p_decision(dz, statut, compte, note_ia):
     filtres = "".join(f'<li class="f-{s_}"><i>{ico[s_]}</i><div><b>{esc(n)}</b><span>{esc(x)}</span></div></li>' for n, x, s_ in dz["filtres"])
     h = (f'<div class="dc-v {cl}"><b>{mot}</b><div class="dc-st"><span class="dc-etat">{esc(sous)}</span>'
          f'<div class="dc-jg" aria-label="{nb_ok} filtres sur 5 validés">{jauge}</div><em>{nb_ok}/5 filtres validés</em></div></div>'
-         f'<ul class="dc-f">{filtres}</ul>')
+         f'{gf}<ul class="dc-f">{filtres}</ul>')
     if o:
         h += (f'<div class="dc-o"><div><span>Entrée</span><b>{fr(o["entree"])}</b></div><div><span>Stop</span><b class="down">{fr(o["stop"])}</b></div>'
               f'<div><span>TP1</span><b class="up">{fr(o["tp1"])}</b></div><div><span>TP2</span><b class="up">{fr(o["tp2"])}</b></div>'
@@ -309,9 +311,10 @@ def bloc(a, data, ajust, compte, statut, note_ia, echelle, sante_html, salle, de
                  "vert tendance haussière, rouge tendance baissière, bleu range, gris transition. Une lecture du passé récent, pas une prévision.")
     return (f'<div class="vo" id="ws">'
             f'<div class="vo-br" data-zone="ws-brief">{briefing(a, dz, data.get("cal"), now)}</div>'
+            + (f'<div class="vo-gf" data-zone="ws-gf">{regime.garde_fou(a.get("regime_or"), compact=True)}</div>' if a.get("regime_or") else "")
             + (f'<div class="vo-pl" data-zone="ws-pouls">{pouls}</div>' if pouls else "") +
             f'<div class="vo-gr">{p_graphique(dz, decision, graph_tv)}</div>'
-            f'<div class="vo-dec">{p_decision(dz, statut, compte, note_ia)}</div>'
+            f'<div class="vo-dec">{p_decision(dz, statut, compte, note_ia, a.get("regime_or"))}</div>'
             f'<div class="vo-pq">{p_pourquoi(a.get("pourquoi"))}</div>'
             f'<div class="vo-niv">{rg}</div>'
             f'<div class="vo-ag">{p_agenda(data.get("cal"), now)}</div>'
@@ -448,7 +451,7 @@ CSS = """
 .vo{display:grid;gap:10px;grid-template-columns:repeat(12,minmax(0,1fr))}
 .vo>div{min-width:0;display:grid;min-height:0}
 .vo section{margin:0}
-.vo-br,.vo-pl{grid-column:1/-1} .vo-pl .pl{margin:0}
+.vo-br,.vo-pl,.vo-gf{grid-column:1/-1} .vo-pl .pl{margin:0}
 .vo-gr{grid-column:span 8;height:560px} .vo-dec{grid-column:span 4;height:560px}
 .vo-pq,.vo-niv,.vo-ag{grid-column:span 4;height:460px}
 .vo-sq{grid-column:span 7;height:440px} .vo-mk{grid-column:span 5;height:440px}
@@ -471,7 +474,7 @@ CSS = """
 @media (max-width:1300px){.br{grid-template-columns:minmax(0,1fr)}.vo-gr,.vo-dec{grid-column:1/-1}.vo-dec{height:auto;max-height:640px}
   .vo-pq,.vo-niv,.vo-ag{grid-column:span 6}.vo-ag{grid-column:1/-1;height:auto;max-height:520px}.vo-sq,.vo-mk{grid-column:1/-1}}
 @media (max-width:760px){.vo>div{grid-column:1/-1!important;height:auto!important;max-height:none}.vo-gr{height:380px!important}
-  .vo-sq{height:520px!important;order:9}.vo-mk{order:8}.vo-dec{order:-1}.vo-br{order:-2}.br-cs{grid-template-columns:repeat(3,minmax(0,1fr))}.br-c b{font-size:17px}}
+  .vo-sq{height:520px!important;order:9}.vo-mk{order:8}.vo-dec{order:-1}.vo-br{order:-2}.vo-gf{order:-1}.br-cs{grid-template-columns:repeat(3,minmax(0,1fr))}.br-c b{font-size:17px}}
 /* écrans plus petits : la grille repasse en colonnes qui défilent avec la page */
 @media (max-width:1440px){.ws{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.3fr) minmax(0,.95fr)}
   .dc-v>b{font-size:36px}}

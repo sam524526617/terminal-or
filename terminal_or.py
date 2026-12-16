@@ -5075,7 +5075,7 @@ def contenus_onglets(data, a, ia):
             ("Graphiques longs et corrélations", bloc_graphiques(y, f, data["cot"], a) + f'<section>{bloc_correlations(a)}</section>' + bloc_devises(a))]),
         "recherche": recherche.bloc(a.get("recherche")),
         "revue": revue.bloc(a.get("revue")),
-        "tendance": (regime.bloc(a.get("regime_or")) if ACTIF["sym"] == "XAU/USD" else "") + tendance.bloc(a.get("tendance")),
+        "tendance": (regime.garde_fou(a.get("regime_or")) + regime.bloc(a.get("regime_or")) if ACTIF["sym"] == "XAU/USD" else "") + tendance.bloc(a.get("tendance")),
         "annonces": eco_html(data, a),
         "actus": onglets.bloc_actus(news_et_fil(data), data.get("fed_off"), a.get("barometre"), MOTS_BAROMETRE, maintenant()) + bloc_liens_utiles(),
         "suivi": onglets.bloc_suivi((a["decision"] or {}).get("histo") if dz_ok else None, COMPTE, onglets.bloc_methode()),

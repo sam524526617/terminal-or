@@ -256,7 +256,121 @@ def panneau_accueil(jb, ajust=0.0, R=None, n=130):
             f'<div class="rga-l rga-r">{leg}</div></div>')
 
 
+
+# ---------------------------------------------------------------------------
+# GARDE-FOU DE RÉGIME
+# Validé en profondeur (backtest/regime_repli_resultats.md) : le filtre de régime n'a pas fait une stratégie
+# gagnante, mais il a réduit les pertes de la technique seule sur l'or (2001-2026 : −62 R → +17 R) et sur les
+# 7 autres marchés testés. Sur l'or, les ventes ont perdu même en tendance baissière. D'où ces règles.
+# La consigne « risque divisé par deux » en zone orange est une prudence, pas un résultat testé.
+# ---------------------------------------------------------------------------
+NIV_LIB = {"ok": "OUI · dans le sens du régime", "prudence": "PRUDENCE · hors tendance", "eviter": "À ÉVITER"}
+REGLE = {  # (régime, sens) -> (niveau, explication)
+    ("hausse", 1): ("ok", "Tendance haussière : un achat va dans le sens du marché. Le garde-fou ne bloque rien."),
+    ("hausse", -1): ("eviter", "Vendre contre une tendance haussière : c'est le cas que le garde-fou a le plus souvent évité à perte."),
+    ("baisse", 1): ("eviter", "Acheter contre une tendance baissière : le garde-fou l'aurait évité."),
+    ("baisse", -1): ("prudence", "Dans le sens du régime, mais sur l'or les ventes ont perdu même en tendance baissière (−4,5 R sur 25 ans). Risque divisé par deux."),
+    ("range", 1): ("prudence", "Pas de tendance : le prix fait des allers-retours et les achats de tendance y perdent souvent. Si tu entres quand même, risque divisé par deux."),
+    ("range", -1): ("eviter", "Hors tendance, et sur l'or les ventes ont perdu même en tendance baissière."),
+    ("transition", 1): ("prudence", "Pas de tendance nette : les achats de tendance ont perdu dans ce décor. Si tu entres quand même, risque divisé par deux."),
+    ("transition", -1): ("eviter", "Hors tendance, et sur l'or les ventes ont perdu même en tendance baissière (−4,5 R sur 25 ans)."),
+}
+NIV_CL = {"ok": "gf-ok", "prudence": "gf-mi", "eviter": "gf-no"}
+CASE = {"ok": ("oui", "gf-ok"), "prudence": ("prudence", "gf-mi"), "eviter": ("à éviter", "gf-no")}
+
+
+def feu(R, sens):
+    """(niveau, explication) du garde-fou pour un achat (sens=1) ou une vente (−1). None sans régime."""
+    if not R or not sens:
+        return None
+    return REGLE.get((R["regime"], 1 if sens > 0 else -1))
+
+
+def _pourquoi(R):
+    tend = "tendance nette" if R["adx"] >= ADX_FORT or R["er"] >= ER_FORT else ("pas de tendance" if R["adx"] < ADX_FAIBLE and R["er"] < ER_FAIBLE else "tendance hésitante")
+    pos = "au-dessus" if R["prix"] > R["sma50"] else "en dessous"
+    return (f'ADX {fr(R["adx"], 0)} et efficacité {fr(R["er"], 2)} ({tend}) · prix {pos} de la moyenne 50 jours '
+            f'({fr(R["sma50"], 0)} $) · volatilité {R["vol_lib"]}.')
+
+
+def garde_fou(R, compact=False):
+    """Panneau du garde-fou. compact=True : les deux feux seulement (vue d'ensemble)."""
+    if not R:
+        return ""
+    reg = R["regime"]
+    feux = ""
+    for sens, verbe in ((1, "ACHETER"), (-1, "VENDRE")):
+        niv, txt = REGLE[(reg, sens)]
+        lib = "PRUDENCE · ventes faibles sur l'or" if (niv == "prudence" and reg == "baisse") else NIV_LIB[niv]
+        feux += (f'<div class="gf-feu {NIV_CL[niv]}"><span>Si tu veux {verbe}</span><b>{esc(lib)}</b>'
+                 f'<p>{esc(txt)}</p></div>')
+    pill = (f'<span class="gf-pill">Régime de l\'or : <b>{esc(R["lib"])}</b> · depuis le {esc(R["depuis"])}</span>')
+    if compact:
+        return (f'<section class="gf gf-c" aria-label="Garde-fou de régime"><div class="gf-tete"><span class="gf-code">GF</span>'
+                f'<h2>Garde-fou de régime</h2>{pill}<a class="gf-lien" href="#analyse" data-aller="tendance">règles et preuves ›</a></div>'
+                f'<div class="gf-feux">{feux}</div></section>')
+    cases = ""
+    for r_ in ("hausse", "baisse", "range", "transition"):
+        a_, v_ = CASE[REGLE[(r_, 1)][0]], CASE[REGLE[(r_, -1)][0]]
+        on = r_ == reg
+        cases += (f'<div class="gf-rg{" on" if on else ""}"><b>{LIB[r_]}{" ← aujourd\'hui" if on else ""}</b>'
+                  f'<span class="{a_[1]}">Achats : {a_[0]}</span><span class="{v_[1]}">Ventes : {v_[0]}</span></div>')
+    preuve = ('<div class="gf-preuve"><div>'
+              '<div class="gf-barre"><span>Repli RSI seul</span><div><i class="gf-no" style="width:79%"></i></div><b class="gf-no">−62 R</b></div>'
+              '<div class="gf-barre"><span>Avec le garde-fou</span><div><i class="gf-ok" style="width:21%"></i></div><b class="gf-ok">+17 R</b></div>'
+              '<small>Or, 2001-2026 · même entrée, mêmes sorties</small></div>'
+              '<p>Testé sur l\'or et 7 autres marchés : le garde-fou a <b>réduit les pertes sur les 8</b>. Il n\'a pas créé une stratégie '
+              'gagnante : il <b>évite des trades perdants</b>.</p></div>')
+    return (f'<div class="mc gf"><div class="gf-tete"><span class="gf-code">GF</span><h2>Garde-fou de régime</h2>{pill}</div>'
+            f'<div class="gf-feux">{feux}</div>'
+            f'<p class="gf-pq"><b>Pourquoi :</b> {esc(_pourquoi(R))}</p>'
+            f'<div class="gf-rgs">{cases}</div>{preuve}'
+            '<p class="gf-note">Ce n\'est pas un signal d\'entrée. Il dit seulement dans quel sens il ne faut pas se battre contre le marché. '
+            'Le régime est recalculé chaque jour sur les bougies quotidiennes et peut changer d\'un jour à l\'autre. '
+            'La consigne « risque divisé par deux » est une prudence, pas un résultat testé. '
+            'Détail : backtest/regime_repli_resultats.md.</p></div>')
+
+
+def badge(R, sens):
+    """Rappel court pour le panneau Décision quand le plan a un sens."""
+    f_ = feu(R, sens)
+    if not f_ or f_[0] == "ok":
+        return ""
+    niv, _txt = f_
+    mot = "contre le régime" if (R["regime"] in ("hausse", "baisse") and niv == "eviter") else "hors tendance" if R["regime"] in ("range", "transition") else "vente sur l'or"
+    conseil = "à éviter" if niv == "eviter" else "risque ÷ 2"
+    return (f'<a class="gf-badge {NIV_CL[niv]}" href="#analyse" data-aller="tendance" title="{esc(_txt)}">'
+            f'⚠ Garde-fou : {esc(mot)}, {conseil}</a>')
+
 CSS = """
+/* garde-fou de régime */
+.gf{--gok:var(--up);--gmi:var(--amber);--gno:var(--down)}
+.gf-ok{--c:var(--up);color:var(--up)} .gf-mi{--c:var(--amber);color:var(--amber)} .gf-no{--c:var(--down);color:var(--down)}
+.gf-tete{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.gf-tete h2{margin:0;font-size:16px}
+.gf-code{font:700 10.5px var(--mono);border:1px solid #fff;padding:1px 6px;border-radius:3px}
+.gf-pill{margin-left:auto;font-size:12px;padding:3px 10px;border-radius:99px;background:var(--band);border:1px solid var(--line);color:var(--ink)}
+.gf-pill b{color:var(--amber)}
+.gf-lien{font:500 11px var(--mono);color:var(--brass);text-decoration:none}
+.gf-feux{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.gf-feu{border:1px solid var(--line);border-left:4px solid var(--c);border-radius:6px;padding:10px 12px;background:var(--band);color:var(--ink)}
+.gf-feu span{font-size:11.5px;color:var(--mute)} .gf-feu b{display:block;font-size:16px;color:var(--c);margin:2px 0}
+.gf-feu p{margin:0;font-size:12.5px;line-height:1.45;color:#d6d6db}
+.gf-pq{margin:12px 0 0;font-size:12.5px;color:var(--mute)} .gf-pq b{color:var(--ink)}
+.gf-rgs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:12px}
+.gf-rg{background:var(--band);border:1px solid var(--line);border-radius:6px;padding:8px 10px;font-size:12px;display:flex;flex-direction:column;gap:2px}
+.gf-rg.on{border-color:#fff} .gf-rg b{font-size:12.5px;color:var(--ink)}
+.gf-preuve{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:center;margin-top:14px}
+.gf-preuve p{margin:0;font-size:12.5px} .gf-preuve small{font-size:11px;color:var(--mute)}
+.gf-barre{display:grid;grid-template-columns:130px minmax(0,1fr) 56px;gap:8px;align-items:center;font-size:12px;margin:5px 0}
+.gf-barre span{color:var(--ink)} .gf-barre div{height:12px;background:var(--band);border-radius:3px;position:relative}
+.gf-barre i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--c)}
+.gf-note{font-size:12px;color:var(--mute);border-top:1px solid var(--line);padding-top:9px;margin:12px 0 0}
+section.gf-c{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:12px 14px;margin:0}
+.gf-c .gf-feu p{font-size:12px}
+.gf-badge{display:inline-block;margin:0 0 8px;font:600 11px var(--mono);padding:3px 8px;border:1px solid currentColor;border-radius:4px;text-decoration:none}
+@media (max-width:760px){.gf-feux,.gf-preuve{grid-template-columns:1fr}.gf-rgs{grid-template-columns:repeat(2,minmax(0,1fr))}.gf-pill{margin-left:0}}
+
 /* Régime : graphique de la vue d'ensemble */
 .ws-rg .ws-b{display:flex;flex-direction:column}
 .rga{display:flex;flex-direction:column;gap:6px;height:100%;min-height:0}
