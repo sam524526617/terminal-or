@@ -116,10 +116,13 @@ PERIODES = [("2008-2012", "2008", "2013"), ("2013-2015 (or en baisse)", "2013", 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--sortie", default="resultats_derive")
+    ap.add_argument("--depuis", default="2008")
     a = ap.parse_args()
+    D0 = a.depuis
+    periodes = [p for p in PERIODES if p[2] == "2100" or int(p[2]) > int(D0)]
     from derive_nuit_ask import charger_les_deux
     import fondamental as FD
-    bid, ask = charger_les_deux("2007-01-01")
+    bid, ask = charger_les_deux("2007-01-01" if int(D0) < 2021 else f"{int(D0) - 2}-01-01")
     D, y, f = FD.charger("2006-06-01", periode="max")
     y.setdefault("or", D["close"])
     if len(f) < 4:
@@ -151,11 +154,11 @@ def main():
     L = ["# Fondamental + cassure + FVG + régime / tendance", "",
          f"Bougies 1 heure BID et ASK de {T[0]:%m/%Y} à {T[-1]:%m/%Y}. Achat au prix ASK, vente au prix BID. Entrée limite au milieu du FVG "
          "laissé par une cassure du plus haut/bas de 20 h, stop sous le FVG − 0,5 ATR, objectif 2 R (ou 3 R), 24 h maximum. "
-         "Règles fixées avant de regarder : **toutes les années sont un test**. R par mois = total ÷ nombre de mois de la période "
+         f"Période étudiée : **{D0} → {T[-1]:%m/%Y}**. Règles fixées avant de regarder : toute la période est un test. R par mois = total ÷ nombre de mois de la période "
          "(mois sans trade compris).", ""]
     resume = []
     for s, lib_s in ((1, "ACHATS"), (-1, "VENTES")):
-        L += [f"## {lib_s}", "", "| Variante | Trades 2008-2026 | Gagnants | R par trade | t | **R par mois** | 2022-2026 : R par mois | "
+        L += [f"## {lib_s}", "", f"| Variante | Trades {D0}-2026 | Gagnants | R par trade | t | **R par mois** | 2022-2026 : R par mois | "
               "2026 : R par mois |", "|---|---|---|---|---|---|---|---|"]
         detail = {}
         for nom, couches, tp in variantes:
@@ -168,18 +171,18 @@ def main():
                 fin = min(pd.Timestamp(d1, tz="UTC"), T[-1])
                 nm = max((fin - max(pd.Timestamp(d0, tz="UTC"), T[0])).days / 30.44, 1)
                 return x.sum() / nm, len(x)
-            st = RC.stat(r[T[ti] >= pd.Timestamp("2008-01-01", tz="UTC")])
-            tot, _ = rpm("2008", "2100")
+            st = RC.stat(r[T[ti] >= pd.Timestamp(f"{D0}-01-01", tz="UTC")])
+            tot, _ = rpm(D0, "2100")
             r22, n22 = rpm("2022", "2100")
             r26, n26 = rpm("2026", "2100")
             L.append(f"| {nom} | {st['n']} | {fx(st.get('gagn'), 0, False, ' %')} | {fx(st['moy'])} | {fx(st['t'], 1, False)} | "
                      f"**{fx(tot, 2, u=' R')}** | {fx(r22, 2, u=' R')} ({n22}) | {fx(r26, 2, u=' R')} ({n26}) |")
             resume.append((lib_s, nom, st, tot, r22, r26))
         L += ["", f"### {lib_s.capitalize()} : R par mois selon la période", "",
-              "| Variante | " + " | ".join(p[0] for p in PERIODES) + " |", "|---|" + "---|" * len(PERIODES)]
+              "| Variante | " + " | ".join(p[0] for p in periodes) + " |", "|---|" + "---|" * len(periodes)]
         for nom, ser in detail.items():
             cel = []
-            for _n, d0, d1 in PERIODES:
+            for _n, d0, d1 in periodes:
                 x = ser[(ser.index >= pd.Timestamp(d0, tz="UTC")) & (ser.index < pd.Timestamp(d1, tz="UTC"))]
                 fin = min(pd.Timestamp(d1, tz="UTC"), T[-1])
                 nm = max((fin - pd.Timestamp(d0, tz="UTC")).days / 30.44, 1)
@@ -191,10 +194,10 @@ def main():
     if bons:
         for lib_s, nom, st, tot, r22, r26 in bons:
             L.append(f"- {lib_s.lower()} · {nom} : {fx(st['moy'])} R par trade sur {st['n']} trades (t {fx(st['t'], 1, False)}), "
-                     f"{fx(tot, 2, u=' R')} par mois sur 2008-2026, et encore positive en 2026.")
+                     f"{fx(tot, 2, u=' R')} par mois depuis {D0}, et encore positive en 2026.")
         L += ["", "Ces variantes gagnent sur l'ensemble de l'histoire ET en 2026, année de baisse : candidates sérieuses, à suivre en direct, petit."]
     else:
-        L.append("Aucune variante ne gagne à la fois sur l'ensemble 2008-2026 de façon nette (t > 2) et en 2026 : "
+        L.append(f"Aucune variante ne gagne à la fois sur l'ensemble {D0}-2026 de façon nette (t > 2) et en 2026 : "
                  "**pas de stratégie rentable démontrée** avec cette combinaison.")
     L += ["", "Mesure du passé, pas une promesse."]
     txt = "\n".join(L)
