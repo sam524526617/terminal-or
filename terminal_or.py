@@ -2684,13 +2684,14 @@ def niveaux_avances(c):
 
 
 PLAYBOOKS = {
-    "achat_replis": ("Acheter les replis", 1,
+    "achat_replis": ("Acheter dans la tendance", 1,
                      "Le fondamental et la technique vont dans le même sens, à la hausse : c'est la configuration où les "
-                     "tendances durent le plus. On n'achète pas la cassure en extension, on attend un repli sur une zone "
-                     "de confluence."),
-    "vente_rebonds": ("Vendre les rebonds", -1,
-                      "Le fondamental et la technique vont dans le même sens, à la baisse. On ne vend pas le plus bas en "
-                      "panique, on attend un rebond sur une zone de confluence."),
+                     "tendances durent le plus. Depuis 2022, acheter la cassure dans le sens de la tendance a mieux marché "
+                     "qu'attendre un retour dans un FVG (backtests, vrais prix) : l'attente fait rater les cassures les plus fortes."),
+    "vente_rebonds": ("Vendre dans la tendance", -1,
+                      "Le fondamental et la technique vont dans le même sens, à la baisse. Depuis 2022, seules les ventes sur "
+                      "cassure à la baisse en tendance baissière ont gagné ; vendre à un autre moment a perdu (voir le garde-fou). "
+                      "Taille réduite."),
     "divergence_haussiere": ("Divergence : fondamental porteur, technique baissière", 0,
                              "Le fondamental soutient l'or mais le prix baisse : soit des flux de court terme dominent, "
                              "soit le marché anticipe un changement. Pas de vente de fond ; on attend un changement de "
@@ -4399,10 +4400,10 @@ def bloc_intermarche(a):
             f'{textes}</section>')
 
 
-MATRICE_PB = {(1, 1): "Acheter les replis", (1, 0): "Achats sélectifs", (1, -1): "Divergence : attendre le CHoCH haussier",
+MATRICE_PB = {(1, 1): "Acheter dans la tendance", (1, 0): "Achats sélectifs", (1, -1): "Divergence : attendre le CHoCH haussier",
               (0, 1): "Suivre la technique, taille réduite", (0, 0): "Patience ou range",
               (0, -1): "Suivre la technique, taille réduite", (-1, 1): "Divergence : attendre le CHoCH baissier",
-              (-1, 0): "Ventes sélectives", (-1, -1): "Vendre les rebonds"}
+              (-1, 0): "Ventes sélectives", (-1, -1): "Vendre dans la tendance"}
 
 
 def bloc_details_tech(a):

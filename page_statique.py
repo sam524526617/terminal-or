@@ -1229,7 +1229,7 @@ METHODE = [
     ("Le playbook technico-fondamental", [
         "Le fondamental (biais) donne le sens du vent, la technique (score de -1 à +1 : tendance, momentum, structure, "
         "position au VWAP) dit si le prix le suit. Les neuf combinaisons de la matrice donnent le type de trade qui a un "
-        "avantage : acheter les replis quand les deux sont haussiers, vendre les rebonds quand les deux sont baissiers, "
+        "avantage : acheter dans la tendance quand les deux sont haussiers (depuis 2022, acheter la cassure a mieux marché qu'attendre un repli), vendre seulement en tendance baissière nette et à taille réduite quand les deux sont baissiers, "
         "attendre un changement de structure en cas de divergence, jouer les extrémités en range, attendre la cassure "
         "quand la volatilité est comprimée avant une annonce.",
         "Chaque playbook donne une zone d'entrée, un déclencheur, des objectifs et un niveau d'invalidation. Le contrôle "

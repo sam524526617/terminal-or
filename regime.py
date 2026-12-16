@@ -34,12 +34,12 @@ MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sep
 LECTURE = {
     "hausse": ("L'or monte avec régularité. C'est le terrain du suivi de tendance (rubrique TREND) : les cassures à la "
                "hausse ont plus de chances de porter. Vendre contre la tendance sur un simple excès est le piège classique."),
-    "baisse": ("L'or baisse avec régularité. Les cassures à la baisse ont plus de chances de porter ; acheter chaque "
-               "repli contre la tendance est le piège classique."),
-    "range": ("L'or fait des allers-retours sans direction nette. Les cassures échouent souvent (faux départs) : le suivi "
-              "de tendance y perd de l'argent. Objectifs plus courts, prudence sur les cassures."),
-    "transition": ("Ni vraie tendance, ni vrai range : la tendance naît ou s'essouffle. Les signaux y sont moins "
-                   "fiables : taille réduite, ou attendre que le régime se clarifie."),
+    "baisse": ("L'or baisse avec régularité. Depuis 2022, vendre les cassures à la baisse a gagné, mais vendre à un autre "
+               "moment a perdu ; acheter chaque repli contre la tendance est le piège classique."),
+    "range": ("L'or fait des allers-retours sans direction nette. Les cassures échouent souvent (faux départs) : depuis 2022, "
+              "les achats y sont à peu près nuls et les ventes ont perdu. Objectifs plus courts, prudence."),
+    "transition": ("Ni vraie tendance, ni vrai range : la tendance naît ou s'essouffle. Depuis 2022, les achats y ont "
+                   "plutôt gagné et les ventes perdu (voir le garde-fou) ; les signaux restent moins nets qu'en tendance."),
 }
 
 
@@ -258,25 +258,29 @@ def panneau_accueil(jb, ajust=0.0, R=None, n=130):
 
 
 # ---------------------------------------------------------------------------
-# GARDE-FOU DE RÉGIME
-# Validé en profondeur (backtest/regime_repli_resultats.md) : le filtre de régime n'a pas fait une stratégie
-# gagnante, mais il a réduit les pertes de la technique seule sur l'or (2001-2026 : −62 R → +17 R) et sur les
-# 7 autres marchés testés. Sur l'or, les ventes ont perdu même en tendance baissière. D'où ces règles.
+# GARDE-FOU DE RÉGIME (recalé sur 2022-2026 : backtest/garde_fou_2022_resultats.md)
+# Pour chaque régime et chaque sens, deux mesures sur l'or en bougies 1 h depuis janvier 2022, aux vrais prix
+# (achat ASK, vente BID), stop 2 ATR, objectif 2 R : entrée sur cassure de 20 h, et entrée à n'importe quelle heure.
+# OUI si les deux sont ≥ +0,05 R par trade, À ÉVITER si les deux sont ≤ −0,05, PRUDENCE sinon.
+# Résultat : sans garde-fou +0,41 R par mois ; en ne gardant que les cases OUI, +1,04 R par mois.
 # La consigne « risque divisé par deux » en zone orange est une prudence, pas un résultat testé.
 # ---------------------------------------------------------------------------
-NIV_LIB = {"ok": "OUI · dans le sens du régime", "prudence": "PRUDENCE · hors tendance", "eviter": "À ÉVITER"}
-REGLE = {  # (régime, sens) -> (niveau, explication)
-    ("hausse", 1): ("ok", "Tendance haussière : un achat va dans le sens du marché. Le garde-fou ne bloque rien."),
-    ("hausse", -1): ("eviter", "Vendre contre une tendance haussière : c'est le cas que le garde-fou a le plus souvent évité à perte."),
-    ("baisse", 1): ("eviter", "Acheter contre une tendance baissière : le garde-fou l'aurait évité."),
-    ("baisse", -1): ("prudence", "Dans le sens du régime, mais sur l'or les ventes ont perdu même en tendance baissière (−4,5 R sur 25 ans). Risque divisé par deux."),
-    ("range", 1): ("prudence", "Pas de tendance : le prix fait des allers-retours et les achats de tendance y perdent souvent. Si tu entres quand même, risque divisé par deux."),
-    ("range", -1): ("eviter", "Hors tendance, et sur l'or les ventes ont perdu même en tendance baissière."),
-    ("transition", 1): ("prudence", "Pas de tendance nette : les achats de tendance ont perdu dans ce décor. Si tu entres quand même, risque divisé par deux."),
-    ("transition", -1): ("eviter", "Hors tendance, et sur l'or les ventes ont perdu même en tendance baissière (−4,5 R sur 25 ans)."),
+NIV_LIB = {"ok": "OUI · ça a gagné depuis 2022", "prudence": "PRUDENCE · résultat mitigé", "eviter": "À ÉVITER · ça a perdu depuis 2022"}
+REGLE = {  # (régime, sens) -> (niveau, explication) ; chiffres 2022-2026 : cassure / n'importe quelle heure, en R par trade
+    ("hausse", 1): ("ok", "Acheter dans une tendance haussière a gagné depuis 2022 (+0,14 R par trade sur cassure, +0,08 à n'importe quelle heure)."),
+    ("hausse", -1): ("eviter", "Vendre contre une tendance haussière a perdu depuis 2022 (−0,15 R par trade sur cassure, −0,11 à n'importe quelle heure)."),
+    ("baisse", 1): ("prudence", "Acheter contre une tendance baissière : à peu près nul depuis 2022 (+0,11 sur cassure, +0,01 sinon). Si tu entres, risque divisé par deux."),
+    ("baisse", -1): ("prudence", "Vendre une cassure à la baisse a gagné (+0,22 R par trade), mais vendre à un autre moment a perdu (−0,05). "
+                     "Seulement sur cassure, risque divisé par deux."),
+    ("range", 1): ("prudence", "Pas de tendance : les achats sont à peu près nuls depuis 2022 (−0,09 sur cassure, −0,01 sinon). Si tu entres, risque divisé par deux."),
+    ("range", -1): ("eviter", "Vendre en range a perdu depuis 2022 (−0,06 R par trade sur cassure, −0,08 à n'importe quelle heure)."),
+    ("transition", 1): ("ok", "En transition, les achats ont gagné depuis 2022 (+0,18 R par trade sur cassure, +0,07 à n'importe quelle heure)."),
+    ("transition", -1): ("eviter", "En transition, les ventes ont perdu depuis 2022 (−0,08 R par trade sur cassure, −0,14 à n'importe quelle heure)."),
 }
 NIV_CL = {"ok": "gf-ok", "prudence": "gf-mi", "eviter": "gf-no"}
 CASE = {"ok": ("oui", "gf-ok"), "prudence": ("prudence", "gf-mi"), "eviter": ("à éviter", "gf-no")}
+MOT_BADGE = {("hausse", -1): "vente contre la tendance", ("baisse", 1): "achat contre la tendance", ("baisse", -1): "vente seulement sur cassure",
+             ("range", 1): "pas de tendance", ("range", -1): "vente en range", ("transition", -1): "vente en transition"}
 
 
 def feu(R, sens):
@@ -301,7 +305,7 @@ def garde_fou(R, compact=False):
     feux = ""
     for sens, verbe in ((1, "ACHETER"), (-1, "VENDRE")):
         niv, txt = REGLE[(reg, sens)]
-        lib = "PRUDENCE · ventes faibles sur l'or" if (niv == "prudence" and reg == "baisse") else NIV_LIB[niv]
+        lib = NIV_LIB[niv]
         feux += (f'<div class="gf-feu {NIV_CL[niv]}"><span>Si tu veux {verbe}</span><b>{esc(lib)}</b>'
                  f'<p>{esc(txt)}</p></div>')
     pill = (f'<span class="gf-pill">Régime de l\'or : <b>{esc(R["lib"])}</b> · depuis le {esc(R["depuis"])}</span>')
@@ -316,11 +320,11 @@ def garde_fou(R, compact=False):
         cases += (f'<div class="gf-rg{" on" if on else ""}"><b>{LIB[r_]}{" ← aujourd\'hui" if on else ""}</b>'
                   f'<span class="{a_[1]}">Achats : {a_[0]}</span><span class="{v_[1]}">Ventes : {v_[0]}</span></div>')
     preuve = ('<div class="gf-preuve"><div>'
-              '<div class="gf-barre"><span>Repli RSI seul</span><div><i class="gf-no" style="width:79%"></i></div><b class="gf-no">−62 R</b></div>'
-              '<div class="gf-barre"><span>Avec le garde-fou</span><div><i class="gf-ok" style="width:21%"></i></div><b class="gf-ok">+17 R</b></div>'
-              '<small>Or, 2001-2026 · même entrée, mêmes sorties</small></div>'
-              '<p>Testé sur l\'or et 7 autres marchés : le garde-fou a <b>réduit les pertes sur les 8</b>. Il n\'a pas créé une stratégie '
-              'gagnante : il <b>évite des trades perdants</b>.</p></div>')
+              '<div class="gf-barre"><span>Toutes les cassures</span><div><i class="gf-mi" style="width:32%"></i></div><b class="gf-mi">+0,41 R</b></div>'
+              '<div class="gf-barre"><span>Avec le garde-fou</span><div><i class="gf-ok" style="width:80%"></i></div><b class="gf-ok">+1,04 R</b></div>'
+              '<small>Or, 2022-2026, R par mois · cassure H1, achats et ventes, vrais prix</small></div>'
+              '<p>Mesuré sur l\'or depuis 2022 : en ne gardant que les cases « oui », le résultat <b>passe de +0,41 à +1,04 R par mois</b>. '
+              'Les ventes ont perdu dans 3 régimes sur 4 ; seule la vente sur cassure en tendance baissière a gagné.</p></div>')
     return (f'<div class="mc gf"><div class="gf-tete"><span class="gf-code">GF</span><h2>Garde-fou de régime</h2>{pill}</div>'
             f'<div class="gf-feux">{feux}</div>'
             f'<p class="gf-pq"><b>Pourquoi :</b> {esc(_pourquoi(R))}</p>'
@@ -328,7 +332,7 @@ def garde_fou(R, compact=False):
             '<p class="gf-note">Ce n\'est pas un signal d\'entrée. Il dit seulement dans quel sens il ne faut pas se battre contre le marché. '
             'Le régime est recalculé chaque jour sur les bougies quotidiennes et peut changer d\'un jour à l\'autre. '
             'La consigne « risque divisé par deux » est une prudence, pas un résultat testé. '
-            'Détail : backtest/regime_repli_resultats.md.</p></div>')
+            'Mesure du passé récent (2022-2026), pas une promesse. Détail : backtest/garde_fou_2022_resultats.md.</p></div>')
 
 
 def badge(R, sens):
@@ -337,7 +341,7 @@ def badge(R, sens):
     if not f_ or f_[0] == "ok":
         return ""
     niv, _txt = f_
-    mot = "contre le régime" if (R["regime"] in ("hausse", "baisse") and niv == "eviter") else "hors tendance" if R["regime"] in ("range", "transition") else "vente sur l'or"
+    mot = MOT_BADGE.get((R["regime"], 1 if sens > 0 else -1), "hors tendance")
     conseil = "à éviter" if niv == "eviter" else "risque ÷ 2"
     return (f'<a class="gf-badge {NIV_CL[niv]}" href="#analyse" data-aller="tendance" title="{esc(_txt)}">'
             f'⚠ Garde-fou : {esc(mot)}, {conseil}</a>')

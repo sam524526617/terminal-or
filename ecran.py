@@ -232,10 +232,10 @@ def barre_etat(sante_html):
     return f'<footer class="ws-etat" data-zone="ws-etat">{sante_html}</footer>'
 
 
-IMPLIQUE = {"hausse": "le suivi de tendance est dans son élément, les cassures à la hausse portent",
-            "baisse": "les cassures à la baisse portent, acheter les replis est le piège",
-            "range": "les cassures échouent souvent : objectifs courts, prudence",
-            "transition": "signaux moins fiables : taille réduite ou attendre"}
+IMPLIQUE = {"hausse": "les achats ont gagné depuis 2022, vendre contre la tendance a perdu",
+            "baisse": "seules les ventes sur cassure ont gagné depuis 2022, acheter les replis est le piège",
+            "range": "les cassures échouent souvent, vendre a perdu depuis 2022 : prudence",
+            "transition": "depuis 2022, les achats y ont plutôt gagné et les ventes perdu"}
 
 
 def briefing(a, dz, cal, now):
