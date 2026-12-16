@@ -277,9 +277,16 @@ def rapport(bid, ask, compo):
           "Lecture : une stratégie qui ne dépasse pas ce niveau peut très bien n'être qu'un coup de chance, même si son total paraît beau.", ""]
 
     L += ["## 2. Les 25 meilleures en recherche, puis leur validation et leur test", "",
-          "| # | Stratégie | Recherche : trades | Moy. | t | Au-dessus du hasard ? | Validation : moy. (t, trades) | Test final : moy. (t, trades) |",
-          "|---|---|---|---|---|---|---|---|"]
+          "| # | Stratégie | Recherche : trades | Moy. | t | **R par mois** | Au-dessus du hasard ? | Validation : moy. (t, trades) | Validation : R par mois | Test final : moy. (t, trades) | Test : R par mois |",
+          "|---|---|---|---|---|---|---|---|---|---|---|"]
     lookup = {(dn, c, s, k, tp): m for dn, c, s, k, tp, m in strategies}
+    fin_donnees = T[-1]
+
+    def mois(p):
+        d0, d1 = pd.Timestamp(p[0], tz="UTC"), min(pd.Timestamp(p[1], tz="UTC"), fin_donnees)
+        return max((d1 - d0).days / 30.44, 1)
+    nm_r, nm_v, nm_t = mois(P_RECH), mois(P_VALID), mois(P_TEST)
+    rpm = lambda st, nm: fx(st["tot"] / nm, 1, u=" R") if st["n"] else "—"
     finales = []
     for i, x in enumerate(ok[:25], 1):
         m = lookup[(x["decl"], x["filtres"], x["sens"], x["k"], x["tp"])]
@@ -290,9 +297,9 @@ def rapport(bid, ask, compo):
         if valide:
             t_ = stat(evaluer(m, x["k"], x["tp"], x["sens"], m_t)[0])
             finales.append((x, v, t_))
-            tst = f'{fx(t_["moy"])} ({fx(t_["t"], 1, False)}, {t_["n"]})'
-        L.append(f'| {i} | {nom(x)} | {x["n"]} | {fx(x["moy"])} | **{fx(x["t"], 2, False)}** | {"oui" if dessus else "non"} | '
-                 f'{fx(v["moy"])} ({fx(v["t"], 1, False)}, {v["n"]}) | {tst or "non testée"} |')
+            tst = f'{fx(t_["moy"])} ({fx(t_["t"], 1, False)}, {t_["n"]}) | {rpm(t_, nm_t)}'
+        L.append(f'| {i} | {nom(x)} | {x["n"]} | {fx(x["moy"])} | **{fx(x["t"], 2, False)}** | **{rpm(x, nm_r)}** | {"oui" if dessus else "non"} | '
+                 f'{fx(v["moy"])} ({fx(v["t"], 1, False)}, {v["n"]}) | {rpm(v, nm_v)} | {tst or "non testée | —"} |')
     L.append("")
 
     # familles : combien de stratégies positives par déclencheur / sens (vue d'ensemble, pas de sélection)
