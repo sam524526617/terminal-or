@@ -126,7 +126,7 @@ def _labo(resume, crit, cartes, lab):
     return (f'<section><p class="lb-resume">{resume}</p>'
             f'<p class="pourquoi">Chaque stratégie est rejouée sur les bougies 1 minute de 2019 à aujourd\'hui, avec '
             f'l\'écart achat-vente. On la choisit sur 2019-2024, puis on la vérifie sur 2025-2026, des années qu\'elle n\'a '
-            f'pas vues. Une stratégie n\'est validée que si elle remplit tous ces critères :</p><ul class="lb-crit">{crit}</ul>'
+            f'pas vues (la stratégie en direct est mesurée depuis 2022, en bougies 1 heure). Une stratégie n\'est validée que si elle remplit tous ces critères :</p><ul class="lb-crit">{crit}</ul>'
             f'<div class="lb-cartes">{cartes}</div>'
             f'<p class="pourquoi">Résultats recopiés le {esc(lab.get("maj", ""))} depuis les backtests du dépôt '
             f'(onglet Actions de GitHub, « Backtest du plan » et « Backtest stratégies MTF »).</p></section>')

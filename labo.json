@@ -14,8 +14,23 @@
       "regles": "Achat seulement. Régime haussier ou transition, or au-dessus de sa moyenne 200 jours, moyenne 50 en 4 h qui monte ; entrée après une clôture 1 h au-dessus du plus haut de 20 h ; stop 2 ATR, objectif 2 R, 48 bougies 1 h au plus.",
       "statut": "à l'étude",
       "en_direct": true,
-      "periodes": {},
-      "note": ""
+      "periodes": {
+        "2022-2024": {
+          "trades": 159,
+          "reussite": 36,
+          "r_moyen": 0.01,
+          "total": 1.8,
+          "pf": 1.02
+        },
+        "2025-2026": {
+          "trades": 119,
+          "reussite": 52,
+          "r_moyen": 0.48,
+          "total": 56.8,
+          "pf": 1.96
+        }
+      },
+      "note": "+0,99 R par mois en moyenne sur 2022-2026, mais presque tout le gain vient de 2025-2026 : sur 2022-2024, à peu près zéro. Années 2022 et 2023 perdantes, 11 pertes d'affilée, creux de 15 R. Pas validée : le profit factor de 2022-2024 (1,02) est sous le minimum, et les règles ont été choisies sur ces mêmes années. Seuls les trades d'après le 27/12/2026 diront si elle marche vraiment."
     },
     {
       "nom": "Ancien plan (FVG)",
