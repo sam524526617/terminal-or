@@ -189,7 +189,7 @@ def sante(dz, a, now):
 def dialogues():
     """Calculateur de position et aide : fenêtres ouvertes par commande, hors des zones rafraîchies."""
     codes = [("GO", "Vue d'ensemble : décision, pourquoi l'or bouge, niveaux"), ("TAUX", "Taux d'intérêt : Fed, BCE, courbe des taux"), ("INFL", "Inflation"), ("EMPL", "Croissance et emploi"),
-             ("FX", "Dollar et devises"), ("RISQ", "Risque et crédit"), ("LIQ", "Liquidité de la Fed"), ("ANA", "Analyse fondamentale : une quarantaine d'analyses reliées, verdict, scénarios"), ("WEEK", "Revue de la semaine : ce que l'or a fait et pourquoi"), ("TECH", "Technique : structure, zones, graphiques du plan"),
+             ("FX", "Dollar et devises"), ("RISQ", "Risque et crédit"), ("LIQ", "Liquidité de la Fed"), ("ANA", "Analyse fondamentale : une quarantaine d'analyses reliées, verdict, scénarios"), ("WEEK", "Revue de la semaine : ce que l'or a fait et pourquoi"), ("TECH", "Technique : structure, zones, graphiques"),
              ("STAT", "… statistiques de séance"), ("OPT", "… carte des options : murs, prix aimant, mouvement attendu"), ("FA", "Fondamental : note de l'analyste, taux, dollar"), ("MKT", "… tous les marchés"),
              ("DATA", "… positionnement, volatilité, ratios"), ("ECO", "Agenda économique"), ("NEWS", "… actualités"),
              ("JRN", "Journal de trading"), ("TRAIN", "… entraînement à l'aveugle et simulateur de risque"),
@@ -544,7 +544,7 @@ function calculer(){
   else aj('ok', 'Stop à ' + nb(dist, 1) + ' $' + (D.atr15 ? ' (' + nb(dist / D.atr15, 1) + ' fois la bougie 15 min moyenne).' : '.'));
   /* 5. rapport gain / risque */
   if (gain != null && !(gain > 0)) aj('non', 'Objectif du mauvais côté de l’entrée.');
-  else if (rr != null && rr < (R.tp1_r || 2)) aj('att', 'Gain / risque de ' + nb(rr, 2) + ' : la stratégie vise ' + nb(R.tp1_r || 2, 0) + ' R.');
+  else if (rr != null && gain / dist < (R.tp1_r || 2) - 0.02) aj('att', 'Gain / risque de ' + nb(rr, 2) + ' : la stratégie vise ' + nb(R.tp1_r || 2, 0) + ' R.');
   else if (rr != null) aj('ok', 'Gain / risque de ' + nb(rr, 2) + ', spread compris.');
   /* 6. taille et limites du jour */
   if (lots < 0.01) aj('non', 'Stop trop large pour ton risque : même 0,01 lot dépasse ' + nb(risque, 0) + ' $.');

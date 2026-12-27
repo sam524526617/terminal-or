@@ -3569,6 +3569,8 @@ def analyser(data):
                 data, maintenant(), AJUST,
                 (variation(f.get("reel10"), 5, "pb"), variation(y.get("dxy"), 5, "pct"), variation(f.get("us2"), 5, "pb")),
                 COMPTE)
+            if a["decision"] and not a["decision"].get("erreur"):      # un seul régime partout : celui de la décision (séances terminées)
+                a["regime_or"] = regime.analyser(a["decision"]["jours"], AJUST) or a["regime_or"]
         except Exception as e:
             noter("Moteur de décision", False, str(e)[:120])
             a["decision"] = {"erreur": str(e)[:120]}
@@ -5096,7 +5098,7 @@ SECTIONS = [
                                          ("marches", "MKT", "Marchés")]),
     ("agenda", "ECO", "Agenda et actualités", [("annonces", "ECO", "Agenda économique"), ("actus", "NEWS", "Actualités")]),
     ("strategie", "STRAT", "Stratégie", [("tendance", "TREND", "Régime et tendance"), ("labo", "LAB", "Stratégies testées"),
-                                         ("suivi", "JRN", "Journal et plan"), ("entrainement", "TRAIN", "S'entraîner")]),
+                                         ("suivi", "JRN", "Journal et stratégie"), ("entrainement", "TRAIN", "S'entraîner")]),
 ]
 GROUPES = [(titre, rr) for _s, _c, titre, rr in SECTIONS]      # compatibilité (tests, commandes)
 ECRANS = [(cle, code, titre, [(cle, code, titre)]) for _g, rr in GROUPES for cle, code, titre in rr]   # compatibilité
@@ -5192,7 +5194,7 @@ def bloc_ecrans(data, a, ia, accueil):
                 corps = f'<div class="ec-sec" id="sec-{r}">{contenu}</div>'
             elif r == "suivi" and avant:     # deux volets : ton journal (jamais rafraîchi) et le plan rejoué (rafraîchi)
                 corps = (f'<div class="ec-sec" id="sec-{r}">' + volets.volets("jrn", [("Mon journal", avant),
-                         ("Le plan et son rejeu", f'<div data-zone="t-{r}">{contenu}</div>')]) + '</div>')
+                         ("La stratégie et son rejeu", f'<div data-zone="t-{r}">{contenu}</div>')]) + '</div>')
             else:
                 corps = f'<div class="ec-sec" id="sec-{r}">{avant}<div data-zone="t-{r}">{contenu}</div>{apres}</div>'
             panneaux += f'<div class="tabpanel" id="tab-{r}" data-sect="{sect}" role="tabpanel" aria-label="{esc(t)}" hidden>{corps}</div>'

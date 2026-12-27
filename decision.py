@@ -309,7 +309,7 @@ def decider(data, maintenant, ajust, fond_vals, compte, fond_hist=None):
     sorties = tr[[t is not None and t is not pd.NaT and ST.seance(pd.DatetimeIndex([t]))[0] == jour for t in tr["t_sortie"]]] if len(tr) else tr
     out = {"maj": P.depuis_horloge(ctx["fins"][i_der]), "px": sp(px), "fond": fond, "tend": tend, "filtres": filtres, "ajust": ajust,
            "nb_jour": len(auj), "r_jour": float(sorties["R"].sum()) if len(sorties) else 0.0, "rsi": float(ctx["r15"][i_der]),
-           "erreur": None, "suivante": suivante, "contexte_ok": contexte_ok, "niveau": sp(niveau), "regime": x["regime"],
+           "erreur": None, "suivante": suivante, "contexte_ok": contexte_ok, "jours": ST.journalier(h1).iloc[:-1], "niveau": sp(niveau), "regime": x["regime"],
            "s200": s200, "marche": marche, "retard_min": retard, "en_retard": en_retard, "contrat": intra.get("contrat"),
            "sorties": [{"t": r_.t, "R": float(r_.R), "issue": r_.issue, "entree": sp(r_.entree), "stop": sp(r_.stop),
                         "objectif": sp(r_.objectif)} for r_ in sorties.itertuples()] if len(sorties) else []}

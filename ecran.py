@@ -307,7 +307,7 @@ def bloc(a, data, ajust, compte, statut, note_ia, echelle, sante_html, salle, de
         return ""
     y, f = data["yahoo"], data["fred"]
     import regime
-    rg = panneau("rg", "Régime de l'or · 6 mois", regime.panneau_accueil((data.get("intraday") or {}).get("jours"), ajust, a.get("regime_or")),
+    rg = panneau("rg", "Régime de l'or · 6 mois", regime.panneau_accueil(dz["jours"], ajust, a.get("regime_or")),
                  '<a href="#analyse" data-aller="tendance">détail ›</a>',
                  "Le prix des 6 derniers mois avec ses moyennes 50 et 200 jours. Le fond coloré montre le régime de chaque séance : "
                  "vert tendance haussière, rouge tendance baissière, bleu range, gris transition. Une lecture du passé récent, pas une prévision.")

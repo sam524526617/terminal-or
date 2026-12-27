@@ -34,14 +34,19 @@ def atr(df, n=14):
     return tr.ewm(alpha=1 / n, adjust=False).mean()
 
 
+def journalier(h1):
+    """Bougies quotidiennes par séance, faites avec les bougies 1 h."""
+    g = h1.groupby(seance(h1.index))
+    return pd.DataFrame({"open": g["open"].first(), "high": g["high"].max(), "low": g["low"].min(), "close": g["close"].last()})
+
+
 def preparer(h1):
     """h1 : bougies 1 h TERMINÉES (open, high, low, close), index = début de bougie, avec fuseau.
     Renvoie les conditions connues à la clôture de chaque bougie."""
     h1 = h1.dropna(subset=["open", "high", "low", "close"])
     T, cle = h1.index, seance(h1.index)
     c = h1["close"]
-    J = pd.DataFrame({"open": h1["open"].groupby(cle).first(), "high": h1["high"].groupby(cle).max(),
-                      "low": h1["low"].groupby(cle).min(), "close": c.groupby(cle).last()})
+    J = journalier(h1)
     reg = RG.mesures(J)["regime"].reindex(J.index).shift(1).reindex(cle)
     s200 = J["close"].rolling(200).mean()
     h4 = c.resample("4h", label="right", closed="left").last().dropna()

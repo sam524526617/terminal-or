@@ -19,7 +19,7 @@ def bloc_journal():
     return (
         '<section class="jr" id="jr"><h2>Journal de trading</h2>'
         '<p class="pourquoi">Tes trades réels. Note-les juste après l\'entrée, puis complète la sortie : c\'est ce journal, pas '
-        'le rejeu du plan, qui dit si tu gagnes. Enregistré dans ce navigateur seulement : exporte une sauvegarde régulièrement.</p>'
+        'le rejeu de la stratégie, qui dit si tu gagnes. Enregistré dans ce navigateur seulement : exporte une sauvegarde régulièrement.</p>'
         '<div class="jr-kpis" id="jr-kpis"></div>'
         '<div class="jr-deux"><div class="jr-courbe" id="jr-courbe"></div><div class="jr-lecture" id="jr-lecture"></div></div>'
         '<div class="jr-profil" id="jr-profil"></div>'
