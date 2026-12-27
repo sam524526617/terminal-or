@@ -20,6 +20,7 @@ import regime as RG
 
 N_CASSURE, K_STOP, TP_R, MAX_H = 20, 2.0, 2.0, 48
 NY = "America/New_York"
+FRAIS_NUIT = 0.06 / 365      # financement d'un achat gardé la nuit : 6 % par an du montant de la position
 
 
 def seance(idx):
@@ -96,3 +97,12 @@ def simuler(X, bid, ask, k_stop=K_STOP, tp=TP_R, max_h=MAX_H, signal=None, bloqu
             break
         libre = fin + 1
     return pd.DataFrame(out)
+
+
+def net(tr):
+    """Retire les frais de nuit. La nuit du mercredi compte triple chez la plupart des courtiers : 7 nuits pour 5 passages."""
+    if not len(tr):
+        return tr
+    tr = tr.copy()
+    tr["R"] = tr["R"] - tr["nuits"] * 7 / 5 * FRAIS_NUIT * tr["entree"] / tr["risque"]
+    return tr

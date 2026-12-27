@@ -6,7 +6,7 @@ VUE D'ENSEMBLE
 En tête, « À retenir maintenant » : le mouvement du jour et son moteur, le décor (fondamental, régime), ce que dit le plan,
 le prochain risque. Puis, rangée par rangée :
 
-  Graphique en direct (large)                           | Décision du plan
+  Graphique en direct (large)                           | Décision
   Pourquoi l'or bouge     | Régime de l'or (6 mois)     | Agenda · sessions
   Fil d'actualités (squawk)                             | Marchés · risque, force, Fed
   ---------------------------- barre d'état (données, contrat, marché) ----------------------------
@@ -48,60 +48,62 @@ def panneau(cle, titre, corps, droite="", aide="", zone=True, cl=""):
 # ---------------------------------------------------------------------------
 
 def etat_plan(dz):
-    """(mot, classe, sous-titre) du plan : le même dans le panneau Décision et dans le briefing."""
-    v, o = dz["verdict"], dz.get("ordre")
-    m = dz.get("marche") or {}
-    t = dz.get("tend") or {}
-    sens = t.get("D", 0) if (t.get("D") and t.get("D") == t.get("H4") and t.get("H1") != -t.get("D")) else 0
+    """(mot, classe, sous-titre) de la décision : le même dans le panneau Décision et dans le briefing."""
+    o, m = dz.get("ordre"), dz.get("marche") or {}
+    if o and dz.get("etat") == "attente":
+        return "ACHAT", "up", "entrée maintenant, au marché"
     if o:
-        mot, cl, sous = MOT[v], ("up" if v > 0 else "down"), {"attente": "ordre limite à placer", "en cours": "position en cours",
-                                                             "tp1": "TP1 touché · stop à l'entrée"}.get(dz.get("etat"), "")
-    elif not m.get("ouvert", True):
-        mot, cl, sous = "FERMÉ", "flat", f"réouverture {JOURS[m['reouverture'].weekday()]} {m['reouverture']:%H:%M}" if m.get("reouverture") else "marché fermé"
-    elif sens and not any(f[2] == "ko" for f in dz["filtres"]):
-        mot, cl, sous = MOT[sens], ("up" if sens > 0 else "down"), "en préparation"
-    else:
-        mot, cl, sous = "RIEN", "flat", "pas de trade"
-    return mot, cl, sous
+        return "ACHAT", "up", f'position en cours · {fr(o.get("r_latent"), 1, True)} R'
+    if not m.get("ouvert", True):
+        r = m.get("reouverture")
+        return "FERMÉ", "flat", f"{m.get('raison') or 'marché fermé'} · reprise {JOURS[r.weekday()]} {r:%H:%M}" if r else "marché fermé"
+    if dz.get("en_retard"):
+        return "RIEN", "flat", "données en retard : aucune décision"
+    if dz.get("contexte_ok"):
+        return "ATTENDRE", "warn", "tendance bonne, il manque la cassure" if not any(f[2] == "ko" for f in dz["filtres"]) else "tendance bonne, annonce proche"
+    return "RIEN", "flat", "pas de trade"
 
 
 def p_decision(dz, statut, compte, note_ia, R=None):
-    v, o = dz["verdict"], dz.get("ordre")
+    o = dz.get("ordre")
     mot, cl, sous = etat_plan(dz)
-    import regime
-    gf = regime.badge(R, {"up": 1, "down": -1}.get(cl, 0)) if cl in ("up", "down") else ""
     fiab = ""
-    if statut and statut.get("statut") != "validée":      # mention discrète et honnête : la stratégie n'a pas passé le backtest
+    if statut:      # les vrais chiffres du test, bons et mauvais, à côté du signal
         p_ = statut.get("periodes") or {}
-        chiffres = " · ".join(f"{k} : {v.get('r_moyen'):+.2f} R par trade".replace(".", ",") for k, v in p_.items() if v.get("r_moyen") is not None)
-        fiab = (f'<a class="dc-fiab" href="#analyse" data-aller="labo" title="Stratégie « {esc(statut["nom"])} » {esc(statut["statut"])} au backtest'
-                f'{(" (" + esc(chiffres) + ")") if chiffres else ""}. Voir le labo.">Signal indicatif · plan non validé au backtest ›</a>')
+        chiffres = " · ".join(f"{esc(k)} : <b>{fr(v.get('r_moyen'), 2, True)} R</b>" for k, v in p_.items() if v.get("r_moyen") is not None)
+        fiab = (f'<a class="dc-fiab" href="#analyse" data-aller="labo" title="Voir le détail du test">Mesuré, par trade · {chiffres} ›</a>')
     ico = {"ok": "✓", "ko": "✕", "wait": "…"}
     nb_ok = sum(1 for f in dz["filtres"] if f[2] == "ok")
     jauge = "".join(f'<i class="j-{s_}" title="{esc(n)}"></i>' for n, _x, s_ in dz["filtres"])
-    filtres = "".join(f'<li class="f-{s_}"><i>{ico[s_]}</i><div><b>{esc(n)}</b><span>{esc(x)}</span></div></li>' for n, x, s_ in dz["filtres"])
+    filtres = "".join(f'<li class="f-{s_}"><i>{ico[s_]}</i><div><b>{esc(n)}</b><span title="{esc(x)}">{esc(x)}</span></div></li>' for n, x, s_ in dz["filtres"])
     h = (f'<div class="dc-v {cl}"><b>{mot}</b><div class="dc-st"><span class="dc-etat">{esc(sous)}</span>'
-         f'<div class="dc-jg" aria-label="{nb_ok} filtres sur 5 validés">{jauge}</div><em>{nb_ok}/5 filtres validés</em></div></div>'
-         f'{gf}<ul class="dc-f">{filtres}</ul>')
+         f'<div class="dc-jg" aria-label="{nb_ok} conditions sur 5 réunies">{jauge}</div><em>{nb_ok}/5 conditions</em></div></div>'
+         f'<ul class="dc-f">{filtres}</ul>')
     if o:
         h += (f'<div class="dc-o"><div><span>Entrée</span><b>{fr(o["entree"])}</b></div><div><span>Stop</span><b class="down">{fr(o["stop"])}</b></div>'
-              f'<div><span>TP1</span><b class="up">{fr(o["tp1"])}</b></div><div><span>TP2</span><b class="up">{fr(o["tp2"])}</b></div>'
-              f'<div><span>Taille</span><b><span id="dz-lots" data-risque="{o["risque"]:.4f}">{fr(o["lots"])}</span> lot</b></div></div>'
-              f'<p class="dc-dist" id="dz-dist" data-entree="{o["entree"]:.2f}" data-sens="{v}"></p>')
+              f'<div><span>Objectif</span><b class="up">{fr(o["objectif"])}</b></div>'
+              f'<div><span>Taille</span><b><span id="dz-lots" data-risque="{o["risque"]:.4f}">{fr(o["lots"])}</span> lot</b></div></div>')
+        if dz.get("etat") == "attente":
+            h += (f'<p class="dc-dist">Valable jusqu\'à {o["expire"]:%H:%M}. Ensuite, c\'est trop tard : on attend la prochaine cassure. '
+                  f'Sortie au plus tard 2 séances après l\'entrée.</p>')
+        else:
+            h += (f'<p class="dc-dist">Entrée du {o["t_sig"]:%d/%m à %H:%M}. Si tu n\'es pas dedans, ne cours pas après le prix. '
+                  f'Si tu y es : on ne touche ni au stop ni à l\'objectif.</p>')
     else:
         deb = dz.get("debloque") or []
-        deb = [deb] if isinstance(deb, str) else deb
         if deb:
-            h += f'<div class="dc-deb"><span>Ce qui débloque</span><p>{esc(deb[0])}</p></div>'
+            h += (f'<div class="dc-deb"><span>Ce qui débloque{" (tout est nécessaire)" if len(deb) > 1 else ""}</span>'
+                  + "".join(f'<p>{esc(x)}</p>' for x in deb) + '</div>')
     if note_ia:
         h += f'<div class="dc-ia"><span>Analyste IA</span><p>{esc(note_ia)}</p></div>'
     h += (f'<div class="ps-verrou" id="jr-verrou" hidden></div>'
-          f'<div class="dc-j"><div><span id="jr-auj-k">Aujourd\'hui (plan)</span><b id="jr-auj-n" data-plan="{dz["nb_jour"]} / {P.MAX_TRADES_JOUR}">{dz["nb_jour"]} / {P.MAX_TRADES_JOUR}</b></div>'
+          f'<div class="dc-j"><div><span id="jr-auj-k">Aujourd\'hui</span><b id="jr-auj-n" data-plan="{dz["nb_jour"]} / {P.MAX_TRADES_JOUR}">{dz["nb_jour"]} / {P.MAX_TRADES_JOUR}</b></div>'
           f'<div><span>Résultat</span><b id="jr-auj-r" data-plan="{fr(dz["r_jour"], 1, True)} R">{fr(dz["r_jour"], 1, True)} R</b></div>'
           f'<div><span>Risque</span><b>{fr(compte.get("risque_pct", 1), 1)} %</b></div><div><span>Arrêt</span><b>{fr(P.PERTE_MAX_JOUR_R, 0)} R</b></div></div>')
     h += fiab
-    return panneau("dec", "Décision du plan", h, f'bougie {dz["maj"]:%H:%M}', "Les 5 filtres de ton plan, dans l'ordre. Le verdict ne passe "
-                   "en ACHAT ou VENTE que lorsque les cinq sont verts. Détail complet dans l'écran Technique.")
+    return panneau("dec", "Décision", h, f'bougie {dz["maj"]:%H:%M}', "Achat seulement, dans la tendance : régime favorable, or au-dessus de sa moyenne "
+                   "200 jours, pente 4 h qui monte, pas d'annonce, puis clôture 1 h au-dessus du plus haut des 20 dernières heures. Le terminal ne "
+                   "propose jamais de vente : elles ont perdu depuis 2022.")
 
 
 def p_graphique(dz, decision, graph_tv=None):
@@ -114,21 +116,21 @@ def p_graphique(dz, decision, graph_tv=None):
             pied = (f'<div class="gr-tf">{puces}</div><div class="gr-m"><span>RSI 15 {fr(t.get("rsi15"), 0)}</span>'
                     f'<span>RSI 1h {fr(t.get("rsi_h1"), 0)}</span><span>ATR 15 {fr(t.get("atr15"), 1)} $</span></div>')
         return panneau("gr", "XAU/USD · en direct", f'<div class="gr-svg gr-tv">{graph_tv}</div><div class="gr-pied" data-zone="ws-gr-pied">{pied}</div>',
-                       '<a href="#analyse" data-aller="technique">zones du plan ›</a>',
-                       "Graphique TradingView en direct : tu peux changer l'unité de temps et tracer dessus. Les zones OB / FVG et l'ordre du plan "
-                       "sont dans l'écran Technique. En dessous : tendance par unité de temps et momentum, selon le plan.", zone=False)
+                       '<a href="#analyse" data-aller="technique">zones et structure ›</a>',
+                       "Graphique TradingView en direct : tu peux changer l'unité de temps et tracer dessus. Les zones OB / FVG "
+                       "sont dans l'écran Technique. En dessous : structure par unité de temps et momentum (contexte).", zone=False)
     if not t or t.get("erreur"):
         return panneau("gr", "XAU/USD · 15 min", '<p class="ws-vide">Graphique indisponible.</p>')
     zones = [z for z in t["zones"] if z["ut"] in ("H1", "H4", "M30")][:6]
     svg = decision.svg_bougies(t["m15"].tail(96), t["ajust"], decision.niveaux_graphique(dz), zones, w=760, h=470,
-                               titre="Graphique 15 min avec les zones et les niveaux du plan")
+                               titre="Graphique 15 min avec les zones et les niveaux")
     puces = "".join(f'<span class="{ {1: "up", -1: "down"}.get(l["tend"], "flat") }">{l["ut"]} {"▲" if l["tend"] > 0 else "▼" if l["tend"] < 0 else "–"}</span>'
                     for l in t["lignes"])
     mom = (f'<span>RSI 15 {fr(t.get("rsi15"), 0)}</span><span>RSI 1h {fr(t.get("rsi_h1"), 0)}</span><span>ATR 15 {fr(t.get("atr15"), 1)} $</span>')
-    return panneau("gr", "XAU/USD · 15 min · plan", f'<div class="gr-svg">{svg}</div><div class="gr-pied"><div class="gr-tf">{puces}</div><div class="gr-m">{mom}</div></div>',
+    return panneau("gr", "XAU/USD · 15 min", f'<div class="gr-svg">{svg}</div><div class="gr-pied"><div class="gr-tf">{puces}</div><div class="gr-m">{mom}</div></div>',
                    '<a href="#analyse" data-aller="technique">détail ›</a>',
-                   "Les 24 dernières heures en bougies de 15 minutes, avec les zones OB / FVG du plan (vert : achat, rouge : vente), "
-                   "les sommets et creux H1 / H4 à casser et, s'il existe, l'ordre du plan.")
+                   "Les 24 dernières heures en bougies de 15 minutes, avec les zones OB / FVG (vert : achat, rouge : vente), "
+                   "les sommets et creux H1 / H4 à casser et, s'il existe, l'ordre en cours.")
 
 
 def p_pourquoi(P_):
@@ -233,7 +235,7 @@ def barre_etat(sante_html):
 
 
 IMPLIQUE = {"hausse": "les achats ont gagné depuis 2022, vendre contre la tendance a perdu",
-            "baisse": "seules les ventes sur cassure ont gagné depuis 2022, acheter les replis est le piège",
+            "baisse": "la stratégie n'achète pas ; acheter les replis est le piège",
             "range": "les cassures échouent souvent, vendre a perdu depuis 2022 : prudence",
             "transition": "depuis 2022, les achats y ont plutôt gagné et les ventes perdu"}
 
@@ -261,18 +263,18 @@ def briefing(a, dz, cal, now):
         dec.append(f'régime <b>{esc(R["lib"].lower())}</b> depuis {R["jours"]} séance{"s" if R["jours"] > 1 else ""}')
     if dec:
         pts.append(("dec", "Décor : " + ", ".join(dec) + (f' — {IMPLIQUE[R["regime"]]}.' if R else ".")))
-    # 3. le plan
-    v, o = dz["verdict"], dz.get("ordre")
+    # 3. la décision
+    o = dz.get("ordre")
     nb_ok = sum(1 for f_ in dz["filtres"] if f_[2] == "ok")
     mot_plan, cl_plan, sous_plan = etat_plan(dz)
     if o:
-        pts.append(("plan", f'Plan : <b class="{cl_plan}">{MOT[v]}</b> ({esc(sous_plan)}) — entrée {fr(o["entree"])}, stop {fr(o["stop"])}, '
-                    f'objectif {fr(o["tp1"])}.'))
+        pts.append(("plan", f'Décision : <b class="up">ACHAT</b> ({esc(sous_plan)}) — entrée {fr(o["entree"])}, stop {fr(o["stop"])}, '
+                    f'objectif {fr(o["objectif"])}.'))
     else:
         deb = dz.get("debloque") or []
-        deb = deb[0] if isinstance(deb, list) and deb else (deb if isinstance(deb, str) else "")
-        etat = f'<b class="{cl_plan}">{mot_plan.lower()}</b> {esc(sous_plan)}' if mot_plan not in ("RIEN",) else "<b>pas de trade</b>"
-        pts.append(("plan", f'Plan : {etat} ({nb_ok}/5 filtres validés)' + (f' — {esc(deb[0].lower() + deb[1:])}' if deb else ".")))
+        etat = {"RIEN": "<b>pas de trade</b>", "FERMÉ": f"<b>marché fermé</b> ({esc(sous_plan)})", "ATTENDRE": '<b class="warn">attendre</b>'}[mot_plan]
+        reste = f" (et {len(deb) - 1} autre{'s' if len(deb) > 2 else ''} condition{'s' if len(deb) > 2 else ''})" if len(deb) > 1 else ""
+        pts.append(("plan", f"Décision : {etat} ({nb_ok}/5 conditions)" + (f" — {esc(deb[0][0].lower() + deb[0][1:].rstrip('.'))}{reste}." if deb else ".")))
     # 4. le prochain risque
     pro = next((e for e in cal or [] if e.get("impact") == "High" and e.get("date") and e["date"] >= now - timedelta(minutes=30)), None)
     risque = []
@@ -288,7 +290,7 @@ def briefing(a, dz, cal, now):
     # repères chiffrés
     rep = [("Aujourd'hui", f'{fr(X["pct"], 2, True)} %' if X else "—", ("up" if X["pct"] > 0 else "down") if X and abs(X["pct"]) > 0.05 else "flat",
             f'{fr(X["bas"], 0)} – {fr(X["haut"], 0)}' if X else "", "pourquoi"),
-           ("Plan", mot_plan, cl_plan, f"{sous_plan} · {nb_ok}/5 filtres", "technique"),
+           ("Décision", mot_plan, cl_plan, f"{sous_plan} · {nb_ok}/5", "suivi"),
            ("Prochaine annonce", f'{pro["date"]:%H:%M}' if pro else "—", "flat",
             (f'{JOURS[pro["date"].weekday()]} · {pro["titre"]}' if pro else "rien d'important"), "annonces")]
     cartes = "".join(f'<a class="br-c {c}" href="#analyse" data-aller="{cible}"><span>{esc(k)}</span><b>{esc(val)}</b><small>{esc(sous)}</small></a>'
@@ -311,7 +313,7 @@ def bloc(a, data, ajust, compte, statut, note_ia, echelle, sante_html, salle, de
                  "vert tendance haussière, rouge tendance baissière, bleu range, gris transition. Une lecture du passé récent, pas une prévision.")
     return (f'<div class="vo" id="ws">'
             f'<div class="vo-br" data-zone="ws-brief">{briefing(a, dz, data.get("cal"), now)}</div>'
-            + (f'<div class="vo-gf" data-zone="ws-gf">{regime.garde_fou(a.get("regime_or"), compact=True)}</div>' if a.get("regime_or") else "")
+            + (f'<div class="vo-gf" data-zone="ws-gf">{regime.garde_fou(a.get("regime_or"), compact=True, dz=dz)}</div>' if a.get("regime_or") else "")
             + (f'<div class="vo-pl" data-zone="ws-pouls">{pouls}</div>' if pouls else "") +
             f'<div class="vo-gr">{p_graphique(dz, decision, graph_tv)}</div>'
             f'<div class="vo-dec">{p_decision(dz, statut, compte, note_ia, a.get("regime_or"))}</div>'
@@ -356,7 +358,7 @@ CSS = """
 /* décision */
 .dc-v{display:flex;align-items:center;gap:12px;margin-bottom:8px}
 .dc-v>b{font:700 44px/1 var(--titre);letter-spacing:.02em} .dc-v.up>b{color:var(--up);text-shadow:0 0 18px rgba(47,210,125,.35)}
-.dc-v.down>b{color:var(--down);text-shadow:0 0 18px rgba(255,90,95,.35)} .dc-v.flat>b{color:var(--steel)}
+.dc-v.down>b{color:var(--down);text-shadow:0 0 18px rgba(255,90,95,.35)} .dc-v.flat>b{color:var(--steel)} .dc-v.warn>b{color:var(--amber);font-size:34px} .br-c.warn b,.br b.warn{color:var(--amber)}
 .dc-st{display:flex;flex-direction:column;gap:5px;flex:1;min-width:0}
 .dc-etat{align-self:flex-start;font:700 10.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;padding:2px 8px;border:1px solid var(--line);color:var(--steel);background:#101217}
 .dc-v.up .dc-etat{color:var(--up);border-color:rgba(47,210,125,.45);background:rgba(47,210,125,.08)}

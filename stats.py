@@ -367,7 +367,7 @@ def bloc_stat(S):
     h.append('<section><h2>Comment s\'en servir</h2><p class="pourquoi">Avant de viser un objectif, compare-le à l\'amplitude finale '
              'probable : un objectif qui demande une journée deux fois plus large que d\'habitude sera rarement touché. '
              'Avant d\'acheter un nouveau plus haut en fin de journée, regarde à quelle fréquence le plus haut tient à cette heure. '
-             'Ces chiffres ne remplacent pas les filtres du plan : ils servent à juger si le marché a encore de la place.</p></section>')
+             'Ces chiffres ne remplacent pas les conditions de la stratégie : ils servent à juger si le marché a encore de la place.</p></section>')
     return "".join(h)
 
 

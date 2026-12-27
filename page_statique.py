@@ -465,6 +465,8 @@ function parties(tz){
   return {j:o.weekday, h:(+o.hour % 24) + (+o.minute) / 60};
 }
 function ouvert(){
+  var t0 = Date.now();
+  if ((CFG.feries || []).some(function(f){ return t0 >= Date.parse(f[0]) && t0 < Date.parse(f[1]); })) return false;
   var n = parties('America/New_York');
   if (n.j === 'Sat') return false;
   if (CFG.fx){ if (n.j === 'Sun') return n.h >= 17; if (n.j === 'Fri') return n.h < 17; return true; }
@@ -818,8 +820,8 @@ function controler(){
   else if (bs === -sens) ajout('att', 'Contre le biais fondamental (' + b.verdict.toLowerCase() + ', ' + bsc + ').');
   else ajout('info', 'Biais fondamental neutre : pas de soutien de fond.');
   var v = CTX.vue || {};
-  if (v.sens === sens) ajout('ok', 'Dans le sens de la vue de marché (' + (v.direction || '').toLowerCase() + ', conviction ' + v.conv + ').');
-  else if (v.sens === -sens) ajout(v.conv === 'faible' ? 'info' : 'att', 'Contre la vue de marché (' + (v.direction || '').toLowerCase() + ', conviction ' + v.conv + ').');
+  if (v.sens === sens) ajout('info', 'Dans le sens de la vue de marché (' + (v.direction || '').toLowerCase() + ').');
+  else if (v.sens === -sens) ajout('info', 'Contre la vue de marché (' + (v.direction || '').toLowerCase() + ').');
   else ajout('info', 'Vue de marché neutre : range probable, vise des cibles courtes.');
   var S = CTX.structure || {}, s1 = S['1 heure'], s4 = S['4 heures'], s15 = S['15 min'], t = CTX.tend || {};
   var t1 = s1 ? s1.sens : (t['1 heure'] || 0), t4 = s4 ? s4.sens : (t['4 heures'] || 0);
@@ -1243,8 +1245,8 @@ METHODE = [
         "Un score de -1 à +1 combine quatre composantes : le biais fondamental (35 %), le score technique (35 % : tendance "
         "multi-unités, momentum, structure, position au VWAP), le momentum du jour, c'est-à-dire la position face au VWAP et la variation depuis l'ouverture "
         "(15 %), et le sentiment : positionnement et flux des fonds, ETF, ton des titres, demande de fond (15 %).",
-        "Au-dessus de +0,2 la vue est haussière, sous -0,2 baissière, entre les deux neutre. La conviction baisse d'un cran "
-        "quand le fondamental et la tendance se contredisent, ou quand une annonce forte tombe dans l'horizon de 4 heures.",
+        "Au-dessus de +0,2 la vue est haussière, sous -0,2 baissière, entre les deux neutre. Mesurée sur 1 241 prévisions (automne 2026, or en baisse), elle a vu juste 58 % du temps, "
+        "exactement comme « toujours vendre » : c'est un contexte, pas un signal.",
         "La fourchette probable vient de la volatilité réellement observée à ces heures-là sur 60 jours : le prix y reste "
         "environ deux fois sur trois. Les scénarios s'appuient sur les niveaux de séance les plus proches."]),
     ("Le contrôle avant l'entrée", [

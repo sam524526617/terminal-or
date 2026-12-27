@@ -20,7 +20,7 @@ from datetime import timedelta
 import plan as P
 
 MODELE_CLAUDE = "claude-opus-5-5"
-FORMAT = 3            # version du format de la note (une note d'un ancien format est régénérée)
+FORMAT = 4            # version du format de la note (une note d'un ancien format est régénérée)
 
 
 def esc(x):
@@ -63,25 +63,24 @@ def brief(a, data, ajust, now, niveaux=None, labo_statut=None, mouvements=None):
 
     if mouvements:
         L += ["", "== DERNIÈRES SÉANCES (variation, ce qui a bougé le même jour, annonces, technique, titres de presse) =="] + list(mouvements)
-    L += ["", "== DÉCISION DU PLAN (règles fixes du trader) =="]
+    L += ["", "== DÉCISION DE LA STRATÉGIE (règles fixes : achat seulement, dans la tendance, sur cassure du plus haut de 20 h) =="]
     o = dz.get("ordre")
     if o:
-        L.append(f"Verdict : {'ACHAT' if o['sens'] > 0 else 'VENTE'}, note {dz.get('note')}, état « {dz.get('etat')} ». Entrée {fr(o['entree'], 2)}, "
-                 f"stop {fr(o['stop'], 2)}, TP1 {fr(o['tp1'], 2)} (2 R), TP2 {fr(o['tp2'], 2)}, zone {o['zone']}.")
+        L.append(f"Verdict : ACHAT, {'entrée maintenant au marché' if dz.get('etat') == 'attente' else 'position en cours'}. Entrée {fr(o['entree'], 2)}, "
+                 f"stop {fr(o['stop'], 2)}, objectif {fr(o['objectif'], 2)} (2 R).")
     else:
-        L.append("Verdict : RIEN (aucun ordre).")
+        L.append("Verdict : " + ("ATTENDRE la cassure (tendance bonne)." if dz.get("contexte_ok") else "RIEN (aucun ordre)."))
     for nom, txt, etat in dz.get("filtres") or []:
-        L.append(f"  filtre {nom} [{ {'ok': 'validé', 'ko': 'BLOQUE', 'wait': 'en attente'}[etat] }] : {txt}")
-    deb = dz.get("debloque") or []
-    for x in ([deb] if isinstance(deb, str) else deb):
+        L.append(f"  condition {nom} [{ {'ok': 'réunie', 'ko': 'NON RÉUNIE', 'wait': 'en attente'}[etat] }] : {txt}")
+    for x in dz.get("debloque") or []:
         L.append(f"  ce qui débloque : {x}")
-    L.append(f"Trades du plan aujourd'hui : {dz.get('nb_jour', 0)} sur {P.MAX_TRADES_JOUR}, {fr(dz.get('r_jour', 0.0), 1, True)} R. "
-             f"Règles : {P.RISQUE_PCT:g} % par trade, arrêt à {P.PERTE_MAX_JOUR_R:g} R, pas d'entrée à ±{P.NEWS_MIN} min d'une annonce forte.")
+    L.append(f"Trades aujourd'hui : {dz.get('nb_jour', 0)}, {fr(dz.get('r_jour', 0.0), 1, True)} R. "
+             f"Risque {P.RISQUE_PCT:g} % par trade, arrêt à {P.PERTE_MAX_JOUR_R:g} R, pas d'entrée à ±{P.NEWS_MIN} min d'une annonce forte.")
     st = (dz.get("histo") or {}).get("stats")
     if st:
-        L.append(f"Le plan rejoué sur 60 jours : {st['n']} trades, réussite {st['reussite']:.0f} %, {fr(st['total'], 1, True)} R.")
+        L.append(f"La stratégie rejouée sur 12 mois : {st['n']} trades, réussite {st['reussite']:.0f} %, {fr(st['total'], 1, True)} R.")
     if labo_statut:
-        L.append(f"Statut de cette stratégie au backtest sur plusieurs années : {labo_statut}.")
+        L.append(f"Mesure de cette stratégie sur 2022-2026 : {labo_statut}.")
 
     L += ["", "== STRUCTURE PAR UNITÉ DE TEMPS (tendance = sens de la dernière cassure de structure) =="]
     mot = {1: "haussière", -1: "baissière", 0: "neutre"}
@@ -95,7 +94,7 @@ def brief(a, data, ajust, now, niveaux=None, labo_statut=None, mouvements=None):
         L.append("Zones OB / FVG encore intactes (les plus proches) :")
         for z in zs[:8]:
             L.append(f"  {'achat' if z['sens'] > 0 else 'vente'} {z['type']} {z['ut']} : {fr(z['bas'])} – {fr(z['haut'])}, contact {fr(z['niveau'])} "
-                     f"({fr(z['dist'], 1, True)} $){' · dans le sens du plan' if z.get('plan') else ''}")
+                     f"({fr(z['dist'], 1, True)} $){' · dans le sens de la tendance' if z.get('plan') else ''}")
     if niveaux:
         haut = [n for n in niveaux if n["v"] > dz["px"]][-6:]
         bas = [n for n in niveaux if n["v"] <= dz["px"]][:6]
@@ -153,12 +152,13 @@ def brief(a, data, ajust, now, niveaux=None, labo_statut=None, mouvements=None):
 # CONSIGNE ET FORMAT DE RÉPONSE
 # ---------------------------------------------------------------------------
 
-CONSIGNE = """Tu écris la note de séance d'un desk or (XAU/USD) pour un trader particulier qui débute, trade en intraday et suit un plan écrit : tendance Daily et H4 alignées, retour dans une zone OB ou FVG, cassure M15 qui laisse un FVG, ordre limite au 50 % du FVG, 1 % de risque, deux trades par jour au plus.
+CONSIGNE = """Tu écris la note de séance d'un desk or (XAU/USD) pour un trader particulier qui débute, garde ses positions de quelques heures à deux séances et suit une stratégie écrite : achat seulement, quand le régime est haussier ou en transition, que l'or est au-dessus de sa moyenne 200 jours et que la moyenne 50 en 4 h monte ; entrée après une clôture 1 h au-dessus du plus haut de 20 h, stop 2 ATR, objectif 2 R.
 
-Tu reçois le relevé complet de son terminal. Il a ce relevé sous les yeux : ne le lui récite pas. Ta valeur est de relier les éléments entre eux et de dire ce qu'il ne voit pas seul : quel moteur domine vraiment, si la technique et le fondamental racontent la même histoire, où le plan a raison d'attendre et où il risque de passer à côté, ce qui ferait basculer la lecture.
+Tu reçois le relevé complet de son terminal. Il a ce relevé sous les yeux : ne le lui récite pas. Ta valeur est de relier les éléments entre eux et de dire ce qu'il ne voit pas seul : quel moteur domine vraiment, si la technique et le fondamental racontent la même histoire, ce qui ferait basculer la lecture.
 
 Ce qui compte pour lui :
-- Ce plan a perdu de l'argent au backtest sur plusieurs années ; ses signaux sont affichés comme une démonstration. Ne pousse donc jamais à prendre un trade. Décris des conditions et des niveaux, et dis franchement quand le mieux est de ne rien faire.
+- Au test, cette stratégie a gagné sur 2022-2026, mais elle a perdu en 2022 et 2023, et elle dépend des périodes de hausse. Les ventes, l'entrée sur FVG et le filtre macro ont perdu ou n'ont rien apporté. Ne propose donc jamais une vente ni un achat hors des conditions de la stratégie, et ne pousse pas à prendre un trade.
+- Si le relevé dit MARCHÉ FERMÉ, l'absence de nouvelles bougies est normale : ne parle ni de retard ni de panne, prépare la reprise.
 - Il a tendance à vouloir trader souvent. Quand le contexte est mauvais (filtres bloqués, annonce proche, amplitude du jour déjà faite, marché fermé), dis-le sans détour.
 - N'utilise que des prix et des chiffres présents dans le relevé, recopiés tels quels. Si une information manque, dis qu'elle manque.
 - Quand les signaux se contredisent, expose la contradiction au lieu de trancher artificiellement, et indique ton niveau de conviction.
@@ -176,12 +176,12 @@ SCHEMA = {
         "pourquoi_recent": {"type": "string", "description": "3 à 4 phrases : pourquoi l'or a monté ou baissé ces derniers jours. Explique d'abord le mouvement le plus fort des dernières séances (cause la plus probable, fondamentale ou technique), puis la séance en cours. Si le relevé ne permet pas de le savoir, dis-le."},
         "biais": {"type": "string", "enum": ["haussier", "baissier", "neutre"], "description": "Ta lecture à quelques heures."},
         "conviction": {"type": "string", "enum": ["faible", "moyenne", "forte"]},
-        "accord_plan": {"type": "string", "enum": ["d'accord", "nuancé", "en désaccord"], "description": "Ton avis sur la décision du plan."},
+        "accord_plan": {"type": "string", "enum": ["d'accord", "nuancé", "en désaccord"], "description": "Ton avis sur la décision de la stratégie."},
         "accord_explication": {"type": "string", "description": "1 à 2 phrases : pourquoi."},
         "scenario_principal": {"type": "string", "description": "Le scénario le plus probable, avec les niveaux du relevé qui le confirment."},
         "scenario_alternatif": {"type": "string", "description": "Ce qui se passe si le scénario principal échoue, et à quel niveau on le sait."},
-        "achat": {"type": "string", "description": "Dans quelles conditions un achat serait cohérent aujourd'hui, ou pourquoi l'éviter."},
-        "vente": {"type": "string", "description": "Même chose pour une vente."},
+        "achat": {"type": "string", "description": "Ce qui manque à la stratégie pour acheter, avec le niveau exact du relevé, ou pourquoi l'éviter."},
+        "vente": {"type": "string", "description": "Ce que risque un vendeur ici. Rappelle que la stratégie ne vend pas."},
         "niveaux": {"type": "array", "items": {"type": "string"}, "description": "3 à 5 niveaux du relevé, chacun avec son rôle (« 4 110,0 : clôture H1 au-dessus = H1 réaligné »)."},
         "annonces": {"type": "array", "items": {"type": "string"}, "description": "Pour chaque annonce forte à venir : l'heure, la fenêtre sans trade et la réaction probable de l'or selon le chiffre."},
         "risques": {"type": "array", "items": {"type": "string"}, "description": "2 à 3 choses qui invalideraient ta lecture."},
@@ -281,7 +281,7 @@ def bloc(ia, quand=""):
                 'toutes les 2 heures.</p></section>')
     j = ia.get("json")
     tete = (f'<p class="pourquoi">Rédigée par {esc(ia.get("fournisseur", "Claude"))} ({esc(ia.get("modele", ""))}) le {esc(quand)}'
-            f'{", " + esc(ia["raison"]) if ia.get("raison") else ""}, à partir du relevé de cette page : décision du plan, structure, '
+            f'{", " + esc(ia["raison"]) if ia.get("raison") else ""}, à partir du relevé de cette page : décision, structure, '
             f'zones, fondamental, statistiques, agenda. C\'est un avis : il peut se tromper.</p>')
     if not j or j.get("format") != FORMAT:
         return (f'<section id="analyste"><h2>Note de l\'analyste IA</h2>{tete}'
@@ -290,7 +290,7 @@ def bloc(ia, quand=""):
     return (f'<section id="analyste" class="an"><h2>Note de l\'analyste IA</h2>{tete}'
             f'<div class="an-hero"><p class="an-titre">{esc(j["titre"])}</p><p>{esc(j["synthese"])}</p>'
             f'<div class="an-puces"><span class="an-p {COUL.get(j["biais"], "flat")}">Biais {esc(j["biais"])} · conviction {esc(j["conviction"])}</span>'
-            f'<span class="an-p {COUL.get(j["accord_plan"], "flat")}">Avis sur la décision du plan : {esc(j["accord_plan"])}</span></div>'
+            f'<span class="an-p {COUL.get(j["accord_plan"], "flat")}">Avis sur la décision : {esc(j["accord_plan"])}</span></div>'
             f'<p class="an-acc">{esc(j["accord_explication"])}</p></div>'
             f'<div class="an-grille">'
             f'<div class="an-c"><span class="k">Scénario principal</span><p>{esc(j["scenario_principal"])}</p></div>'
@@ -305,9 +305,9 @@ def bloc(ia, quand=""):
 
 
 DEMO = json.dumps({
-    "titre": "L'or reste sous le dernier sommet 1 h : le plan a raison d'attendre.",
+    "titre": "L'or reste sous le dernier sommet 1 h : la stratégie a raison d'attendre.",
     "synthese": "Le Daily et le H4 pointent vers le haut, mais le H1 a cassé vers le bas et n'a pas encore repris son dernier sommet. "
-                "Le fondamental du plan est neutre : ni les taux réels ni le dollar ne poussent franchement. Ce sont donc les flux et la "
+                "Le contexte macro est neutre : ni les taux réels ni le dollar ne poussent franchement. Ce sont donc les flux et la "
                 "technique qui mènent, et la technique est partagée.",
     "pourquoi_recent": "La forte baisse de la semaine vient surtout de prises de bénéfices après une longue hausse : le dollar et les taux "
                        "ont peu bougé ce jour-là, et le plus bas de 20 jours a cédé, ce qui a déclenché des ventes en chaîne. "
@@ -315,9 +315,9 @@ DEMO = json.dumps({
     "biais": "neutre", "conviction": "faible", "accord_plan": "d'accord",
     "accord_explication": "Tant que le H1 contredit le Daily et le H4, acheter revient à parier contre le mouvement en cours.",
     "scenario_principal": "Consolidation sous le dernier sommet 1 h, puis reprise si une bougie d'une heure clôture au-dessus.",
-    "scenario_alternatif": "Si le prix casse le dernier creux 1 h, le H4 est menacé et le plan n'a plus de sens d'achat.",
+    "scenario_alternatif": "Si le prix casse le dernier creux 1 h, le 4 h est menacé et la stratégie n'achète plus.",
     "achat": "Seulement après une clôture 1 h au-dessus du dernier sommet, puis un retour dans une zone d'achat intacte.",
-    "vente": "Le plan n'autorise pas de vente : le Daily et le H4 sont haussiers.",
+    "vente": "La stratégie ne vend pas : les ventes ont perdu depuis 2022.",
     "niveaux": ["Dernier sommet 1 h : une clôture au-dessus réaligne le H1", "Plus bas du jour : sous ce niveau, la séance tourne à la baisse"],
     "annonces": ["Inflation PCE : pas d'entrée 30 minutes avant ni après"],
     "risques": ["Clôture 1 h sous le dernier creux", "Dollar qui repart nettement à la hausse"],

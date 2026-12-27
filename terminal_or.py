@@ -3220,7 +3220,7 @@ def plan_du_jour(a, data):
     v, s, pv = a.get("vue") or {}, a.get("seance"), a.get("profil_vol")
     jour = now.date() if now.weekday() < 5 else (now + timedelta(days=7 - now.weekday())).date()
     titre = "Plan de séance du jour" if jour == now.date() else f"Plan de séance pour {date_fr(jour)}"
-    contexte = (f"Vue {v.get('direction', 'n.d.').lower()} à {HORIZON_H} heures (conviction {v.get('conviction', 'n.d.')}), "
+    contexte = (f"Vue {v.get('direction', 'n.d.').lower()} à {HORIZON_H} heures, "
                 f"biais fondamental {a['biais']['verdict'].lower()}, régime : {a['regime']['nom'].lower()}.")
     prix = v.get("prix") or 0
     dessus, dessous = niveaux_autour(a, prix)
@@ -3237,11 +3237,8 @@ def plan_du_jour(a, data):
     pb = a.get("playbook")
     if pb:
         regles.append(f"Playbook : {pb['titre']}. " + (pb["etapes"][0] if pb["etapes"] else ""))
-    if v.get("sens") and v.get("conviction") in ("moyenne", "forte"):
-        regles.append(f"Sens privilégié : {'achats' if v['sens'] > 0 else 'ventes'}. Un trade dans l'autre sens demande "
-                      f"un signal technique très propre et une cible courte.")
-    elif v.get("sens"):
-        regles.append(f"Léger avantage aux {'achats' if v['sens'] > 0 else 'ventes'} (conviction faible) : pas de quoi "
+    if v.get("sens"):
+        regles.append(f"Léger avantage aux {'achats' if v['sens'] > 0 else 'ventes'} : pas de quoi "
                       f"forcer un sens, laisse ta structure technique décider.")
     elif v:
         regles.append("Pas de sens privilégié : travaille les extrémités du range avec des cibles courtes.")
@@ -3523,7 +3520,7 @@ def analyser(data):
         try:
             a["fonda"] = fondamental.analyser(y, f, a, data.get("cal"), maintenant())
         except Exception as e:
-            noter("Fondamental du plan", False, str(e)[:120])
+            noter("Contexte macro", False, str(e)[:120])
     a["recherche"] = None
     if ACTIF["sym"] == "XAU/USD":
         try:
@@ -3571,7 +3568,7 @@ def analyser(data):
             a["decision"] = decision.decider(
                 data, maintenant(), AJUST,
                 (variation(f.get("reel10"), 5, "pb"), variation(y.get("dxy"), 5, "pct"), variation(f.get("us2"), 5, "pb")),
-                COMPTE, fond_hist=fondamental_jour_par_jour(y, f))
+                COMPTE)
         except Exception as e:
             noter("Moteur de décision", False, str(e)[:120])
             a["decision"] = {"erreur": str(e)[:120]}
@@ -3736,7 +3733,8 @@ def analyste_ia(brief, a=None, data=None, note=None):
         except Exception:
             cache = None
     now = maintenant()
-    dans_fenetre = now.weekday() < 5 and IA_HEURES[0] <= now.hour < IA_HEURES[1]
+    dans_fenetre = (now.weekday() < 5 and IA_HEURES[0] <= now.hour < IA_HEURES[1]
+                    and decision.etat_marche(now)["raison"] in (None, "pause quotidienne"))      # rien de neuf à analyser un jour férié
     direction = ((a or {}).get("vue") or {}).get("direction")
     lire_ = note.lire if note else lire_json_ia
     if note:      # la note suit la décision du plan : elle est réécrite quand le verdict ou une tendance change
@@ -3757,7 +3755,7 @@ def analyste_ia(brief, a=None, data=None, note=None):
         elif publiees:
             raison = f"après {publiees[-1]['titre']}"
         elif direction and cache.get("vue") and direction != cache.get("vue"):
-            raison = "changement de la décision du plan" if note else "changement de la vue de marché"
+            raison = "changement de la décision" if note else "changement de la vue de marché"
     compteur = (cache or {}).get("compteur") or {}
     if raison and cache is not None and compteur.get("date") == now.date().isoformat() and compteur.get("n", 0) >= IA_MAX_JOUR:
         raison = None  # plafond du jour atteint : on garde la dernière analyse
@@ -4061,7 +4059,9 @@ ENTETE_M = '<tr><th></th><th>Dernier</th><th>1 j</th><th>5 j</th><th>60 j</th></
 
 def ia_quand(ia):
     try:
-        return date_fr(datetime.fromisoformat(ia["heure"]), True)
+        t = datetime.fromisoformat(ia["heure"])
+        h = (maintenant() - t).total_seconds() / 3600
+        return date_fr(t, True) + (f" (il y a {h:.0f} h : à relire avec prudence, elle sera réécrite à la reprise)" if h > 5 else "")
     except Exception:
         return ""
 
@@ -4959,7 +4959,7 @@ def bloc_strip(a, y, f):
     v = a.get("vue")
     if v:
         it.append((f"Vue {HORIZON_H} h", f'<span class="{ {1: "up", -1: "down"}.get(v["sens"], "flat") }">{v["direction"]}</span>',
-                   f'conviction {v["conviction"]}'))
+                   f'{nb(a["suivi"]["taux_dir"], 0)} % juste sur 30 jours' if (a.get("suivi") or {}).get("taux_dir") is not None else "fiabilité pas encore mesurée"))
     r = a.get("risque")
     if r:
         it.append(("Appétit risque", r["etat"], f'score {nb(r["score"], 0, True)}'))
@@ -5023,19 +5023,6 @@ def evenements_json(data, a):
     return json.dumps(out[:16], ensure_ascii=False).replace("</", "<\\/")
 
 
-def fondamental_jour_par_jour(y, f):
-    """Bloc fondamental du plan pour chaque jour (pour rejouer le plan sur les 60 derniers jours)."""
-    try:
-        import plan as P_
-        norm = lambda s: s.set_axis(pd.DatetimeIndex(s.index).tz_localize(None).normalize())
-        df = pd.concat({"reel": norm(f["reel10"]), "dxy": norm(y["dxy"]), "us2": norm(f["us2"])}, axis=1).sort_index().ffill().dropna()
-        df = df[~df.index.duplicated(keep="last")]
-        r, dl, u = (df["reel"] - df["reel"].shift(5)) * 100, (df["dxy"] / df["dxy"].shift(5) - 1) * 100, (df["us2"] - df["us2"].shift(5)) * 100
-        return pd.Series([P_.bloc_fondamental(a_, b_, c_) for a_, b_, c_ in zip(r, dl, u)], index=df.index)
-    except Exception:
-        return None
-
-
 def eco_html(data, a):
     evt = next((e for e in (data.get("cal") or []) if e["impact"] == "High" and e["date"] >= maintenant() - timedelta(minutes=30)), None)
     fiche = None
@@ -5061,9 +5048,9 @@ def contenus_onglets(data, a, ia):
     dz_ok = v7(a)
     return {
         "technique": (decision.bloc_technique(a["decision"]) if dz_ok else
-                      '<section><h2>Technique du plan</h2><p class="pourquoi">En pause : bougies intraday indisponibles.</p></section>')
+                      '<section><h2>Technique</h2><p class="pourquoi">En pause : bougies intraday indisponibles.</p></section>')
                      + ('<section><h2>Contrôle avant l\'entrée</h2><p class="pourquoi">Pour un trade que tu prends toi-même : '
-                        'le calculateur donne la taille selon ton risque et vérifie le trade contre chaque règle du plan '
+                        'le calculateur donne la taille selon ton risque et vérifie le trade contre chaque règle de la stratégie '
                         '(annonces, sens, zone, stop, gain / risque, limite du jour). Touche C ou commande CALC.</p>'
                         '<button type="button" class="or" data-ouvrir="calc">Ouvrir le calculateur</button></section>'
                         ),
@@ -5224,7 +5211,7 @@ def rendre_html(data, a, brief, ia=None, watch_min=None, site=False):
     y, f = data["yahoo"], data["fred"]
     refresh = f'<meta http-equiv="refresh" content="{int(watch_min * 60) + 60}">' if (watch_min and not site) else ""
     cfg = json.dumps({"alertes": ALERTES_MIN, "zone": 30, "refresh": RAFRAICHISSEMENT_MIN,
-                      "site": bool(site), "seances": [[n, d, fn] for n, d, fn in SEANCES], **ACTIF["cfg_js"]},
+                      "site": bool(site), "seances": [[n, d, fn] for n, d, fn in SEANCES], "feries": decision.fermetures(maintenant()), **ACTIF["cfg_js"]},
                      ensure_ascii=False)
     ctx_json = json.dumps(contexte_controle(a), ensure_ascii=False).replace("</", "<\\/")
     pro = True
@@ -5241,7 +5228,7 @@ def rendre_html(data, a, brief, ia=None, watch_min=None, site=False):
         if accueil:      # bandeau de cotations en direct au-dessus de la vue d'ensemble
             accueil = bandeau_cotations() + accueil
     if not accueil:   # mode dégradé (bougies intraday indisponibles) : marchés, explications et chiffres clés
-        accueil = ('<p class="ps-avert">Bougies de l\'or indisponibles : la décision du plan et les niveaux sont en pause jusqu\'au prochain passage.</p>'
+        accueil = ('<p class="ps-avert">Bougies de l\'or indisponibles : la décision et les niveaux sont en pause jusqu\'au prochain passage.</p>'
                    + salle.bloc_salle(data, a, AJUST, maintenant()) + pq_html)
     a["_complements"] = {"graph_direct": (decision.bloc_graphique(a["decision"]) if dz_ok else ""),
                          "chiffres": f'<div class="ps-titre">Chiffres clés</div>{bloc_strip(a, y, f)}',
@@ -5290,21 +5277,21 @@ def construire_brief(data, a):
     L.append(f"Or (XAU/USD spot) : {nb(px_or + AJUST, 1) if px_or else 'n.d.'} $ (1 j {nb(o['d1'], 2, True)} %, 5 j {nb(o['d5'], 2, True)} %, "
              f"20 j {nb(o['d20'], 2, True)} %). Amplitude attendue du jour : ±{nb(a['range_jour'], 0)} $.")
     if a.get("fonda"):
-        L.append("FONDAMENTAL DU PLAN : " + a["fonda"]["synthese"])
+        L.append("CONTEXTE MACRO : " + a["fonda"]["synthese"])
     if a.get("recherche"):
         L.append("ANALYSE FONDAMENTALE AUTONOME : " + recherche.resume_texte(a["recherche"]))
     dz = a.get("decision")
     if dz and not dz.get("erreur"):
         if dz.get("ordre"):
             o_ = dz["ordre"]
-            L.append(f"DÉCISION DU PLAN : {'ACHAT' if o_['sens'] > 0 else 'VENTE'} (note {dz['note']}, {dz['etat']}) entrée {nb(o_['entree'], 2)}, "
-                     f"stop {nb(o_['stop'], 2)}, TP1 {nb(o_['tp1'], 2)}, TP2 {nb(o_['tp2'], 2)}")
+            L.append(f"DÉCISION : ACHAT ({dz['etat']}) entrée {nb(o_['entree'], 2)}, "
+                     f"stop {nb(o_['stop'], 2)}, objectif {nb(o_['objectif'], 2)}")
         else:
-            L.append("DÉCISION DU PLAN : RIEN. " + " ".join(dz.get("debloque") or []))
+            L.append("DÉCISION : RIEN. " + " ".join(dz.get("debloque") or []))
     L.append(f"Régime : {a['regime']['nom']} ({a['regime']['resume']})")
     v = a.get("vue")
     if v:
-        L.append(f"Vue de marché à {HORIZON_H} h : {v['direction']} (conviction {v['conviction']}, score {nb(v['score'], 2, True)}). "
+        L.append(f"Vue de marché à {HORIZON_H} h : {v['direction']} (score {nb(v['score'], 2, True)}). "
                  f"{v['central']} {v['alternatif']}")
         if v["fourchette"]:
             L.append(f"Fourchette probable à {HORIZON_H} h (68 %) : {nb(v['fourchette'][0], 0)} - {nb(v['fourchette'][1], 0)}")
@@ -5471,13 +5458,13 @@ def resume_terminal(a):
     dz = a.get("decision")
     if dz:
         if dz.get("erreur"):
-            print(couleur(f"Décision du plan : indisponible ({dz['erreur']})", "33"))
+            print(couleur(f"Décision : indisponible ({dz['erreur']})", "33"))
         else:
             o_ = dz.get("ordre")
-            mot = ("ACHAT" if o_["sens"] > 0 else "VENTE") if o_ else "RIEN"
-            print("Décision du plan :", couleur(mot, "1;" + ({"ACHAT": "32", "VENTE": "31"}.get(mot, "37"))),
-                  (f"note {dz['note']}, {dz['etat']}, entrée {nb(o_['entree'], 2)}, stop {nb(o_['stop'], 2)}, "
-                   f"TP1 {nb(o_['tp1'], 2)}, TP2 {nb(o_['tp2'], 2)}" if o_ else " | ".join(dz.get("debloque") or [])))
+            mot = ecran.etat_plan(dz)[0]
+            print("Décision :", couleur(mot, "1;" + ({"ACHAT": "32", "VENTE": "31"}.get(mot, "37"))),
+                  (f"{dz['etat']}, entrée {nb(o_['entree'], 2)}, stop {nb(o_['stop'], 2)}, "
+                   f"objectif {nb(o_['objectif'], 2)}" if o_ else " | ".join(dz.get("debloque") or [])))
             for f_ in dz["filtres"]:
                 print(f"  {({'ok': '✓', 'ko': '✗'}).get(f_[2], '–')} {f_[0]:<12} {f_[1]}")
     ko = [n for n, s in STATUT.items() if not s["ok"]]
@@ -5737,7 +5724,7 @@ def generer(demo=False, watch_min=None, site_dir=None):
     if note:      # relevé centré sur le plan : ce que le trader a sous les yeux
         st_ = labo.strategie_en_direct(labo.charger()) if labo else None
         brief = note.brief(a, data, AJUST, maintenant(), direct.niveaux(a, a["decision"], AJUST) if direct else None,
-                           f"{st_['statut']} ({st_['nom']})" if st_ else None,
+                           st_.get("note") if st_ else None,
                            pourquoi.releve(a.get("pourquoi")) if pourquoi else None)
         ia = ({"texte": note.DEMO, "json": note.lire(note.DEMO), "modele": "démonstration", "heure": maintenant().isoformat(),
                "raison": "démonstration"} if demo else analyste_ia(brief, a, data, note=note))
@@ -5774,45 +5761,24 @@ def generer(demo=False, watch_min=None, site_dir=None):
     return a
 
 
-def heure_paris_plan(t):
-    try:
-        import plan as P_
-        return P_.depuis_horloge(t).strftime("%H:%M")
-    except Exception:
-        return "?"
-
-
 def alertes_a_envoyer(a, data, maintenant_):
     """Liste des alertes du moment : (clé unique, titre, message, priorité 1-5, étiquettes). Une clé n'est envoyée qu'une fois.
-    1. Nouvel ordre du plan · 2. TP1 ou stop touché sur la position du plan · 3. Annonce forte dans 35 min ou moins
-    4. Setup en préparation : tendance et fondamental validés, prix revenu dans une zone, il ne manque que la cassure M15."""
+    1. Achat à prendre · 2. Position de la stratégie terminée · 3. Annonce forte dans 35 min ou moins
+    4. Cassure proche : tendance bonne, le prix est à moins d'une demi-ATR 1 h du niveau."""
     out = []
     dz = a.get("decision") or {}
     if not dz or dz.get("erreur"):
         return out
-    demo = ""
-    s_ = labo.strategie_en_direct(labo.charger()) if labo else None
-    if s_ and s_.get("statut") != "validée":
-        demo = f"\nDÉMO UNIQUEMENT : stratégie {s_['statut']} au backtest."
     o_ = dz.get("ordre")
-    if o_:
-        sens = "ACHAT" if o_["sens"] > 0 else "VENTE"
-        base = f"{o_['t_sig']}|{o_['sens']}"
-        if dz.get("etat") == "attente":
-            out.append((f"ordre|{base}", f"{sens} {nb(o_['entree'], 2)} · ordre à placer",
-                        f"{sens} LIMITE XAU/USD {nb(o_['entree'], 2)} (note {dz.get('note')})\n"
-                        f"Stop {nb(o_['stop'], 2)} · TP1 {nb(o_['tp1'], 2)} (50 %) · TP2 {nb(o_['tp2'], 2)}\n"
-                        f"Taille {nb(o_['lots'], 2)} lot · annulé s'il n'est pas exécuté avant {heure_paris_plan(o_['expire'])}{demo}",
-                        5, ["chart_with_upwards_trend" if o_["sens"] > 0 else "chart_with_downwards_trend"]))
-        elif dz.get("etat") == "tp1":
-            out.append((f"tp1|{base}", f"TP1 touché · {sens} {nb(o_['entree'], 2)}",
-                        f"La moitié est encaissée à {nb(o_['tp1'], 2)}. Remonte le stop au point d'entrée ({nb(o_['entree'], 2)}). "
-                        f"Le reste vise {nb(o_['tp2'], 2)}.{demo}", 4, ["white_check_mark"]))
-    for t in dz.get("journal") or []:
-        if t.get("etat") == "fini" and t.get("issue") == "stop":
-            out.append((f"stop|{t['t_sig']}|{t['sens']}", "Stop touché",
-                        f"{'Achat' if t['sens'] > 0 else 'Vente'} {nb(t['entree'], 2)} sorti au stop ({nb(t['stop'], 2)}) : -1 R. "
-                        f"Aujourd'hui : {dz.get('nb_jour')} trade(s), {nb(dz.get('r_jour'), 1, True)} R.{demo}", 4, ["x"]))
+    if o_ and dz.get("etat") == "attente":
+        out.append((f"ordre|{o_['t_sig']:%Y%m%d%H}", f"ACHAT {nb(o_['entree'], 2)} · entrée au marché",
+                    f"Achat XAU/USD vers {nb(o_['entree'], 2)}, valable jusqu'à {o_['expire']:%H:%M}\n"
+                    f"Stop {nb(o_['stop'], 2)} · Objectif {nb(o_['objectif'], 2)}\nTaille {nb(o_['lots'], 2)} lot\n"
+                    f"Sur 2022-2026, 43 % de ces trades ont gagné : la perte est l'issue la plus fréquente.", 5, ["chart_with_upwards_trend"]))
+    for t in dz.get("sorties") or []:
+        out.append((f"sortie|{t['t']:%Y%m%d%H}", f"Position terminée : {nb(t['R'], 1, True)} R",
+                    f"Achat {nb(t['entree'], 2)} sorti ({t['issue']}). Aujourd'hui : {nb(dz.get('r_jour'), 1, True)} R.",
+                    4, ["white_check_mark" if t["R"] > 0 else "x"]))
     for e in data.get("cal") or []:
         if e.get("impact") != "High":
             continue
@@ -5823,12 +5789,12 @@ def alertes_a_envoyer(a, data, maintenant_):
                         f"Pas d'entrée de {(e['date'] - timedelta(minutes=30)):%H:%M} à {(e['date'] + timedelta(minutes=30)):%H:%M}.",
                         4, ["warning"]))
     out += alertes_volatilite(a, data, maintenant_)
-    f_ = {x[0]: x[2] for x in dz.get("filtres") or []}
-    if not o_ and f_.get("Annonces") == "ok" and f_.get("Fondamental") == "ok" and f_.get("Tendance") == "ok" and f_.get("Zone") == "ok":
-        texte_zone = next((x[1] for x in dz["filtres"] if x[0] == "Zone"), "")
-        out.append((f"prepa|{maintenant_:%Y-%m-%d}|{texte_zone}", "Setup en préparation",
-                    f"Tendance et fondamental validés, {texte_zone[:1].lower() + texte_zone[1:]}. Il ne manque que la cassure M15 qui laisse un FVG. "
-                    f"{' '.join(dz.get('debloque') or [])}{demo}", 3, ["eyes"]))
+    atr_ = (dz.get("tech") or {}).get("atr_h1")
+    if (not o_ and dz.get("contexte_ok") and atr_ and (dz.get("marche") or {}).get("ouvert", True) and not dz.get("en_retard")
+            and 0 <= dz["niveau"] - dz["px"] <= 0.5 * atr_):
+        out.append((f"prepa|{maintenant_:%Y-%m-%d}", f"Cassure proche : {nb(dz['niveau'], 2)}",
+                    f"Or {nb(dz['px'], 2)}. Tendance bonne. Attends la clôture 1 heure au-dessus de {nb(dz['niveau'], 2)} : "
+                    f"pas d'achat avant.", 3, ["eyes"]))
     ouvert_ = (dz.get("marche") or {}).get("ouvert", True)
     # Cassure de structure confirmée (clôture au-delà du dernier sommet ou creux) en 1 h, 4 h ou Daily
     try:
@@ -5836,12 +5802,12 @@ def alertes_a_envoyer(a, data, maintenant_):
         t_now = P_.vers_horloge(pd.DatetimeIndex([maintenant_]))[0]
         for l in (dz.get("tech") or {}).get("lignes", []):
             der = l.get("der")
-            if ouvert_ and l["ut"] in ("H1", "H4", "D") and der and timedelta(0) <= (t_now - pd.Timestamp(der["t"])) <= timedelta(minutes=25):
+            if ouvert_ and l["ut"] in ("H4", "D") and der and timedelta(0) <= (t_now - pd.Timestamp(der["t"])) <= timedelta(minutes=25):
                 haut_ = der["sens"] > 0
                 out.append((f"bos|{l['ut']}|{pd.Timestamp(der['t']):%Y%m%d%H%M}", f"Cassure {'haussière' if haut_ else 'baissière'} en {l['nom']}",
                             f"Clôture à {nb(der['cloture'], 2)} : la tendance {l['nom']} devient {'haussière' if haut_ else 'baissière'}. "
-                            f"Plan : {'ACHAT' if dz.get('verdict', 0) > 0 else 'VENTE' if dz.get('verdict', 0) < 0 else 'RIEN'}. "
-                            f"{' '.join((dz.get('debloque') or [])[:1])}", 4 if l["ut"] != "H1" else 3,
+                            f"Décision du terminal : {ecran.etat_plan(dz)[0]}. "
+                            f"{' '.join((dz.get('debloque') or [])[:1])}", 4,
                             ["arrow_up" if haut_ else "arrow_down"]))
     except Exception:
         pass
@@ -5861,8 +5827,8 @@ def alertes_a_envoyer(a, data, maintenant_):
             out.append((f"pub|{e['titre']}|{e['date'].isoformat()}", lp_[0], lp_[1], 4,
                         ["chart_with_upwards_trend" if lp_[2] > 0 else "chart_with_downwards_trend" if lp_[2] < 0 else "scales"]))
     # Briefing du matin : une fois par jour de marché, au premier passage après 7 h 30
-    if maintenant_.weekday() < 5 and (7, 30) <= (maintenant_.hour, maintenant_.minute) < (10, 0):
-        lignes = [f"Or {nb(dz.get('px'), 2)}. Plan : {'ACHAT' if dz.get('verdict', 0) > 0 else 'VENTE' if dz.get('verdict', 0) < 0 else 'RIEN'}."]
+    if ouvert_ and maintenant_.weekday() < 5 and (7, 30) <= (maintenant_.hour, maintenant_.minute) < (10, 0):
+        lignes = [f"Or {nb(dz.get('px'), 2)}. Décision : {ecran.etat_plan(dz)[0]} ({ecran.etat_plan(dz)[2]})."]
         lignes += [x for x in (dz.get("debloque") or [])[:2]]
         if a.get("recherche"):
             lignes.append(f"Fondamental : {a['recherche']['label'].lower()} ({a['recherche']['score']:+.0f} / 100).")

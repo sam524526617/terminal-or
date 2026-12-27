@@ -5,14 +5,14 @@ COUCHE TEMPS RÉEL : ce qui vit dans le navigateur entre deux passages du robot
 
 Le robot recalcule l'analyse toutes les 15 minutes ; entre-temps le prix bouge. Cette couche utilise le prix en
 direct (rafraîchi toutes les 20 secondes) pour :
-  - l'échelle des niveaux : ordre du plan, zones, sommets et creux à casser, niveaux de séance, triés autour du
+  - l'échelle des niveaux : ordre en cours, zones, sommets et creux à casser, niveaux de séance, triés autour du
     prix avec l'écart en direct ;
   - les alertes : son, notification et bandeau quand le prix franchit un niveau important, plus tes propres
     alertes de prix (commande « AL 4100 ») ;
   - la fourchette du jour en direct ;
-  - le calculateur de position (commande « CALC ») qui contrôle un trade contre les règles du plan ;
+  - le calculateur de position (commande « CALC ») qui contrôle un trade contre les règles de la stratégie ;
   - l'aide des commandes (« AIDE »).
-Rien ici ne décide à la place du plan : la cassure d'un niveau ne compte qu'à la clôture de la bougie.
+Rien ici ne décide à la place de la stratégie : la cassure d'un niveau ne compte qu'à la clôture de la bougie.
 """
 
 import html
@@ -50,10 +50,11 @@ def niveaux(a, dz, ajust):
     o = dz.get("ordre")
     if o:
         attente = dz.get("etat") == "attente"
-        nv.append({"v": o["entree"], "lib": "Entrée du plan", "t": "ent", "al": 1 if attente else 0})
-        nv.append({"v": o["stop"], "lib": "Stop du plan", "t": "sl", "al": 1})
-        nv.append({"v": o["tp1"], "lib": "TP1 du plan (2 R)", "t": "tp", "al": 0 if dz.get("etat") == "tp1" else 1})
-        nv.append({"v": o["tp2"], "lib": "TP2 du plan", "t": "tp", "al": 1})
+        nv.append({"v": o["entree"], "lib": "Entrée", "t": "ent", "al": 1 if attente else 0})
+        nv.append({"v": o["stop"], "lib": "Stop", "t": "sl", "al": 1})
+        nv.append({"v": o["objectif"], "lib": "Objectif (2 R)", "t": "tp", "al": 1})
+    elif dz.get("contexte_ok"):
+        nv.append({"v": dz["niveau"], "lib": "Cassure à surveiller (clôture 1 h)", "t": "ent", "al": 1})
     zs = t.get("zones") or []
     for sens, typ in ((1, "za"), (-1, "zv")):
         for z in [z for z in zs if z["sens"] == sens][:3]:
@@ -110,7 +111,7 @@ def contexte(a, dz, ajust, compte):
     t = dz.get("tech") or {}
     s = a.get("seance") or {}
     td = dz.get("tend") or {}
-    sens = td.get("D", 0) if (td.get("D") and td.get("D") == td.get("H4") and td.get("H1") != -td.get("D")) else 0
+    sens = 1 if dz.get("contexte_ok") else 0
     o = dz.get("ordre")
     f = lambda x: None if x is None or not math.isfinite(float(x)) else round(float(x), 2)
     ctx = {
@@ -119,8 +120,8 @@ def contexte(a, dz, ajust, compte):
         "jour": ({"date": str(s.get("date")), "haut": f(s["haut"] + ajust), "bas": f(s["bas"] + ajust),
                   "pdc": f(s["pdc"] + ajust) if s.get("pdc") is not None else None} if s.get("haut") is not None else None),
         "sens": int(sens), "tend": {k: int(v) for k, v in td.items()}, "fond": int(dz.get("fond") or 0),
-        "ordre": ({"sens": int(o["sens"]), "entree": f(o["entree"]), "stop": f(o["stop"]), "tp1": f(o["tp1"]), "tp2": f(o["tp2"]),
-                   "etat": dz.get("etat"), "expire": P.depuis_horloge(o["expire"]).isoformat()} if o else None),
+        "ordre": ({"sens": int(o["sens"]), "entree": f(o["entree"]), "stop": f(o["stop"]), "tp1": f(o["objectif"]),
+                   "etat": dz.get("etat"), "expire": o["expire"].isoformat() if o.get("expire") is not None else None} if o else None),
         "niv": niveaux(a, dz, ajust),
         "zones": [{"sens": z["sens"], "bas": f(z["bas"]), "haut": f(z["haut"]), "ut": z["ut"], "type": z["type"]}
                   for z in (t.get("zones") or [])],
@@ -199,7 +200,7 @@ def dialogues():
     lig = lambda l: "".join(f'<tr><td><kbd>{esc(k)}</kbd></td><td>{esc(v)}</td></tr>' for k, v in l)
     return ('<dialog id="dx-calc" class="dx-dlg" aria-labelledby="dx-calc-t"><div class="dx-dlg-tete"><h2 id="dx-calc-t">Calculateur de position</h2>'
             '<button type="button" class="dx-x" data-fermer aria-label="Fermer">Fermer</button></div>'
-            '<p class="dx-dlg-sous">Pour un trade que tu prends toi-même : la taille selon ton risque, et le contrôle contre les règles de ton plan.</p>'
+            '<p class="dx-dlg-sous">Pour un trade que tu prends toi-même : la taille selon ton risque, et le contrôle contre les règles de la stratégie.</p>'
             '<div class="dx-sens" role="group" aria-label="Sens"><button type="button" data-sens="1" class="achat">Achat</button>'
             '<button type="button" data-sens="-1" class="vente">Vente</button></div>'
             '<div class="dx-champs"><label>Entrée<input id="dx-c-entree" inputmode="decimal" autocomplete="off"></label>'
@@ -207,7 +208,7 @@ def dialogues():
             '<label>Objectif<input id="dx-c-cible" inputmode="decimal" autocomplete="off" placeholder="facultatif"></label>'
             '<label>Risque, % du compte<input id="dx-c-risque" inputmode="decimal" autocomplete="off"></label></div>'
             '<div class="dx-c-actions"><button type="button" id="dx-c-prix">Entrée = prix en direct</button>'
-            '<button type="button" id="dx-c-plan">Reprendre l\'ordre du plan</button></div>'
+            '<button type="button" id="dx-c-plan">Reprendre l\'ordre en cours</button></div>'
             '<div id="dx-c-res" aria-live="polite"></div></dialog>'
             '<dialog id="dx-aide" class="dx-dlg" aria-labelledby="dx-aide-t"><div class="dx-dlg-tete"><h2 id="dx-aide-t">Commandes du terminal</h2>'
             '<button type="button" class="dx-x" data-fermer aria-label="Fermer">Fermer</button></div>'
@@ -367,10 +368,10 @@ function fil(){
 }
 function message(n, monte){
   var v = nb(n.v, 2), sens = monte ? 'à la hausse' : 'à la baisse';
-  if (n.t === 'ent') return 'Entrée du plan touchée à ' + v + ' : vérifie que ton ordre est exécuté.';
-  if (n.t === 'sl') return 'Stop du plan touché à ' + v + '.';
-  if (n.t === 'tp') return n.lib + ' touché à ' + v + (n.lib.indexOf('TP1') === 0 ? ' : encaisse la moitié, stop au point d’entrée.' : '.');
-  if (n.t === 'za' || n.t === 'zv') return 'Prix dans la ' + n.lib.toLowerCase() + ' (' + v + ')' + (n.plan ? ' : zone du plan, guette la cassure M15.' : '.');
+  if (n.t === 'ent') return n.lib + ' : ' + v + ' touché. Seule la clôture de la bougie 1 h compte.';
+  if (n.t === 'sl') return 'Stop touché à ' + v + '.';
+  if (n.t === 'tp') return n.lib + ' touché à ' + v + '.';
+  if (n.t === 'za' || n.t === 'zv') return 'Prix dans la ' + n.lib.toLowerCase() + ' (' + v + ')' + ' : repère, pas un signal.';
   if (n.t === 'str') return n.lib.replace(' à casser', '') + ' franchi ' + sens + ' en direct (' + v + ') : la cassure ne compte qu’à la clôture de la bougie.';
   return n.lib + ' franchi ' + sens + ' (' + v + ').';
 }
@@ -464,7 +465,7 @@ function echelle(force){
   AL.forEach(function(a){ niv.push({v: a.v, lib: 'Ton alerte', t: 'perso', id: a.id}); });
   niv.sort(function(a, b){ return b.v - a.v; });
   var atr = D.atr_h1 || 0, ordre = {ent: 0, sl: 0, tp: 0, perso: 0, za: 1, zv: 1, str: 2, sea: 3, ref: 4};
-  function choisir(l, n){               /* les plus proches, les niveaux du plan et les alertes toujours gardés */
+  function choisir(l, n){               /* les plus proches, les niveaux de l’ordre et les alertes toujours gardés */
     var imp = l.filter(function(x){ return ordre[x.t] === 0; }), reste = l.filter(function(x){ return ordre[x.t] !== 0; });
     reste.sort(function(a, b){ return Math.abs(a.v - p.prix) - Math.abs(b.v - p.prix); });
     return imp.concat(reste.slice(0, Math.max(0, n - imp.length))).sort(function(a, b){ return b.v - a.v; });
@@ -531,34 +532,30 @@ function calculer(){
     else if (m > 0 && m <= 120) aj('att', ev.nom + ' dans ' + Math.round(m) + ' min : le trade devra être géré avant.');
     else aj('ok', 'Aucune annonce forte à ±' + nm + ' min.'); }
   else aj('ok', 'Aucune annonce forte proche.');
-  /* 2. sens du plan */
+  /* 2. sens de la stratégie */
   var mot = s > 0 ? 'achat' : 'vente';
-  if (D.sens === s) aj('ok', 'Dans le sens du plan : Daily et H4 ' + (s > 0 ? 'haussiers' : 'baissiers') + ', le H1 ne contredit pas.');
-  else if (D.sens === -s) aj('non', 'Contre le plan : il ne cherche que des ' + (s > 0 ? 'ventes' : 'achats') + ' en ce moment.');
-  else aj('att', 'Le plan n’a pas de sens en ce moment (Daily, H4 et H1 pas alignés) : ' + mot + ' hors plan.');
-  if (D.fond === -s) aj('non', 'Fondamental du plan contre ' + (s > 0 ? 'un achat' : 'une vente') + ' (bloc Fed, dollar, taux).');
-  /* 3. zone */
-  var tolz = (D.atr15 || 2) * 0.25, dz = (D.zones || []).filter(function(z){ return z.sens === s && e >= z.bas - tolz && e <= z.haut + tolz; })[0];
-  if (dz) aj('ok', 'Entrée dans une zone ' + dz.type + ' ' + dz.ut + ' (' + nb(dz.bas, 1) + ' – ' + nb(dz.haut, 1) + ').');
-  else aj('att', 'Entrée hors de toute zone OB / FVG intacte dans ce sens : le plan n’entre que sur un retour en zone.');
+  if (s < 0) aj('non', 'Vente : la stratégie n’en prend jamais, elles ont perdu dans 3 régimes sur 4 depuis 2022.');
+  else if (D.sens > 0) aj('ok', 'Tendance bonne pour un achat : régime, moyenne 200 jours et pente 4 h.');
+  else aj('non', 'La tendance n’est pas bonne pour un achat (régime, moyenne 200 jours ou pente 4 h) : ' + mot + ' hors stratégie.');
+  if (D.fond === -s) aj('att', 'Contexte macro contre ' + (s > 0 ? 'un achat' : 'une vente') + ' (Fed, dollar, taux). À savoir, mais ce filtre n’a jamais amélioré les tests.');
   /* 4. stop */
   if (D.atr15 && dist < 0.5 * D.atr15) aj('att', 'Stop très serré : ' + nb(dist, 1) + ' $, moins de la moitié d’une bougie 15 min moyenne (' + nb(D.atr15, 1) + ' $).');
   else if (D.atr_h1 && dist > 3 * D.atr_h1) aj('att', 'Stop très large : ' + nb(dist, 1) + ' $, plus de 3 bougies d’une heure moyennes.');
   else aj('ok', 'Stop à ' + nb(dist, 1) + ' $' + (D.atr15 ? ' (' + nb(dist / D.atr15, 1) + ' fois la bougie 15 min moyenne).' : '.'));
   /* 5. rapport gain / risque */
   if (gain != null && !(gain > 0)) aj('non', 'Objectif du mauvais côté de l’entrée.');
-  else if (rr != null && rr < (R.tp1_r || 2)) aj('att', 'Gain / risque de ' + nb(rr, 2) + ' : le plan vise au moins ' + nb(R.tp1_r || 2, 0) + ' R au premier objectif.');
+  else if (rr != null && rr < (R.tp1_r || 2)) aj('att', 'Gain / risque de ' + nb(rr, 2) + ' : la stratégie vise ' + nb(R.tp1_r || 2, 0) + ' R.');
   else if (rr != null) aj('ok', 'Gain / risque de ' + nb(rr, 2) + ', spread compris.');
   /* 6. taille et limites du jour */
   if (lots < 0.01) aj('non', 'Stop trop large pour ton risque : même 0,01 lot dépasse ' + nb(risque, 0) + ' $.');
-  if (pct > (R.risque_pct || 1) + 1e-9) aj('att', 'Risque de ' + nb(pct, 1) + ' % : ton plan dit ' + nb(R.risque_pct || 1, 1) + ' % par trade.');
+  if (pct > (R.risque_pct || 1) + 1e-9) aj('att', 'Risque de ' + nb(pct, 1) + ' % : ta règle dit ' + nb(R.risque_pct || 1, 1) + ' % par trade.');
   var jr = T.journal && T.journal.jour ? T.journal.jour() : null;
   if (jr && (jr.n >= (R.max_trades || 2) || jr.r <= (R.perte_max_r || -2))) aj('non', 'Limite du jour atteinte dans ton journal (' + jr.n + ' trade' + (jr.n > 1 ? 's' : '') + ', ' + sg(jr.r, 1) + ' R) : plus de trade aujourd’hui.');
   else if (jr && jr.n) aj('ok', 'Journal du jour : ' + jr.n + ' trade sur ' + (R.max_trades || 2) + ', ' + sg(jr.r, 1) + ' R.');
   if (D.retard) aj('att', 'Bougies du terminal en retard : niveaux peut-être dépassés.');
   var n = {ok: 0, att: 0, non: 0}; C.forEach(function(x){ n[x[0]]++; });
-  var v = n.non ? ['non', 'HORS PLAN', n.non + ' règle' + (n.non > 1 ? 's' : '') + ' du plan interdi' + (n.non > 1 ? 'sent' : 't') + ' ce trade.']
-        : (n.att ? ['att', 'À VÉRIFIER', n.att + ' point' + (n.att > 1 ? 's' : '') + ' à regarder avant d’entrer.'] : ['ok', 'CONFORME AU PLAN', 'Toutes les règles vérifiables sont respectées.']);
+  var v = n.non ? ['non', 'HORS STRATÉGIE', n.non + ' règle' + (n.non > 1 ? 's' : '') + ' interdi' + (n.non > 1 ? 'sent' : 't') + ' ce trade.']
+        : (n.att ? ['att', 'À VÉRIFIER', n.att + ' point' + (n.att > 1 ? 's' : '') + ' à regarder avant d’entrer.'] : ['ok', 'CONFORME', 'Toutes les règles vérifiables sont respectées.']);
   var ic = {ok: '✓', att: '!', non: '✗'};
   var texte = (s > 0 ? 'ACHAT' : 'VENTE') + ' XAU/USD ' + nb(e, 2) + ' | SL ' + nb(st, 2) + (ci != null ? ' | TP ' + nb(ci, 2) : '') + ' | ' + nb(Math.max(lots, 0), 2) + ' lot';
   res.innerHTML = '<div class="dx-kpis"><div><span>Taille</span><b>' + nb(Math.max(lots, 0), 2) + ' lot</b><small>' + nb(Math.max(lots, 0) * opl, 0) + ' onces</small></div>' +
@@ -579,7 +576,7 @@ document.addEventListener('click', function(ev){
   if (t.id === 'dx-c-prix'){ var p = px(); if (p){ champ('dx-c-entree', p.prix); calculer(); } }
   if (t.id === 'dx-c-plan'){
     var o = D.ordre;
-    if (!o){ toast('Le plan n’a pas d’ordre en ce moment.', false, 'Calculateur'); return; }
+    if (!o){ toast('Aucun ordre en ce moment.', false, 'Calculateur'); return; }
     setSens(o.sens); champ('dx-c-entree', o.entree); champ('dx-c-stop', o.stop); champ('dx-c-cible', o.tp1); calculer();
   }
   if (t.id === 'dx-c-copier'){

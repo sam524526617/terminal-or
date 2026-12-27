@@ -394,7 +394,7 @@ def bloc_saison(S, compact=False):
     suiv = next((l for l in S["lignes"] if l["mois"] == S["suivant"]), None)
     phr = lambda l: (f'{MOIS[l["mois"] - 1].capitalize()} : en moyenne {fr(l["moy"], 2, True)} %, en hausse {l["hausse"] * 100:.0f} % des années.' if l else "")
     corps = (f'<div class="sa">{cel}</div><p class="sl-lect"><b>Ce mois-ci.</b> {phr(act)} <b>Le mois prochain.</b> {phr(suiv)} '
-             f'Une tendance saisonnière n\'est qu\'un contexte : elle ne remplace pas les filtres du plan.</p>')
+             f'Une tendance saisonnière n\'est qu\'un contexte : elle ne remplace pas les conditions de la stratégie.</p>')
     return panneau(f"Saisonnalité de l'or · {S['annees']} ans", corps, "Variation moyenne de l'or chaque mois, et part des années où ce mois a "
                    "fini en hausse (petit chiffre). Encadré : le mois en cours ; pointillé : le mois prochain.")
 

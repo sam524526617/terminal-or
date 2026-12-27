@@ -83,13 +83,13 @@ def bloc_annonces(fiches, cal, reactions_evt, reactions, now, adjudications_html
             f'<b>{esc(fi["nom"])}</b><small>{esc(fi["titre"])} · {jour_heure(d)} · <span class="brass">{dans(d - now)}</span></small>'
             f'<div class="on-pp"><div><span class="k">Prévu</span><b>{esc(fi.get("prevision") or "—")}</b></div>'
             f'<div><span class="k">Précédent</span><b>{esc(fi.get("precedent") or "—")}</b></div>'
-            f'<div class="on-interdit"><span class="k">Ton plan : pas d\'entrée</span><b>{win}</b></div></div></div>'
+            f'<div class="on-interdit"><span class="k">Règle : pas d\'entrée</span><b>{win}</b></div></div></div>'
             f'<div class="on-hero-d">{f"<p>{esc(fi["pourquoi"])}</p>" if fi.get("pourquoi") else ""}'
             f'<ul class="on-scen"><li class="down"><span>Au-dessus de la prévision</span>{esc(fi.get("haut") or "")}</li>'
             f'<li class="up"><span>En dessous</span>{esc(fi.get("bas") or "")}</li></ul>'
             f'{f"<ul class=on-nu>{nu}</ul>" if nu else ""}'
             f'{f"<p class=on-histo>{esc(fi["histo"])}</p>" if fi.get("histo") else ""}'
-            f'<p class="on-regle">Si une position du plan est déjà ouverte : on ne touche à rien, le stop est là pour ça. '
+            f'<p class="on-regle">Si une position est déjà ouverte : on ne touche à rien, le stop est là pour ça. '
             f'Pas de nouvel ordre pendant la fenêtre ; un ordre limite en attente qui tomberait dedans est annulé.</p></div></section>')
         if len(fiches) > 1:
             cartes = "".join(
@@ -100,7 +100,7 @@ def bloc_annonces(fiches, cal, reactions_evt, reactions, now, adjudications_html
             h.append(f'<section><h2>Ensuite</h2><div class="on-cartes">{cartes}</div></section>')
     else:
         h.append('<section class="on-hero"><div class="on-hero-g"><span class="k">Prochaine annonce forte</span>'
-                 '<b>Aucune cette semaine</b><small>Rien ne bloque le plan côté annonces.</small></div></section>')
+                 '<b>Aucune cette semaine</b><small>Rien ne bloque côté annonces.</small></div></section>')
     # 2. fenêtres interdites
     fen = fenetres_interdites(cal, now)
     if fen:
@@ -235,17 +235,17 @@ def bloc_actus(news, fed_off, baro, mots, now):
 
 def regles_plan(compte):
     return [
-        ("Annonces", f"Aucune entrée {P.NEWS_MIN} min avant et après une annonce USD à fort impact."),
-        ("Fondamental", "Bloc Fed / dollar / taux réels (un seul signal) : on n'achète pas s'il est baissier, on ne vend pas s'il est haussier."),
-        ("Tendance", "Daily et H4 dans le même sens (dernière cassure de structure), H1 qui ne les contredit pas. Weekly : bonus de note."),
-        ("Zone", "Retour du prix dans un OB, au 50 % d'un FVG (M30, H1, H4) ou sur un support / une résistance à 3 contacts (H1, H4)."),
-        ("Déclencheur", "Cassure de structure M15 dans le sens de la tendance qui laisse un FVG, dans les 2 h qui suivent le contact avec la zone."),
-        ("Entrée", f"Ordre limite au 50 % du FVG M15. Annulé s'il n'est pas exécuté en {P.ORDRE_VIE_MIN // 60} h ou si le prix atteint TP1 sans nous."),
-        ("Stop", "Sous l'OB d'entrée (au-dessus pour une vente), plus une marge de 0,1 ATR M15."),
-        ("Objectifs", f"50 % fermé à {fr(P.TP1_R, 0)} R, stop au point d'entrée, le reste sur la prochaine liquidité H1 (3 R par défaut)."),
-        ("Note", "A : Weekly aligné et (zone H4 ou divergence RSI M15). B sinon. RSI M15 extrême : un cran de moins. On ne prend que A et B."),
-        ("Risque", f"{fr(compte.get('risque_pct', P.RISQUE_PCT), 1)} % du compte par trade, {P.MAX_TRADES_JOUR} trades par jour, "
-                   f"arrêt de la journée à {fr(P.PERTE_MAX_JOUR_R, 0)} R, une position à la fois, sortie avant la clôture du vendredi."),
+        ("Sens", "Achat seulement. Les ventes ont perdu dans 3 régimes sur 4 depuis 2022."),
+        ("Régime", "Tendance haussière ou transition (détecteur de régime, séance précédente)."),
+        ("Tendance longue", "Clôture de la veille au-dessus de la moyenne 200 jours."),
+        ("Pente 4 h", "La moyenne 50 en 4 heures monte."),
+        ("Annonces", f"Aucune entrée {P.NEWS_MIN} min avant et après une annonce américaine à fort impact."),
+        ("Entrée", "Au marché, juste après une clôture 1 heure au-dessus du plus haut des 20 heures précédentes. Une heure plus tard, c'est trop tard."),
+        ("Stop", "2 ATR (1 heure) sous l'entrée. On ne le déplace pas."),
+        ("Objectif", "2 fois le risque (2 R)."),
+        ("Durée", "Sortie au plus tard 48 bougies d'une heure après l'entrée, soit environ deux séances."),
+        ("Risque", f"{fr(compte.get('risque_pct', P.RISQUE_PCT), 1)} % du compte par trade, une position à la fois, arrêt de la journée à {fr(P.PERTE_MAX_JOUR_R, 0)} R. "
+                   "Au test, 11 pertes de suite sont arrivées : à 1 % par trade, c'est environ −11 %."),
     ]
 
 
@@ -258,7 +258,7 @@ def courbe_svg(cum, w=640, h=150):
     x = lambda i: 6 + i * (w - 12) / (len(v) - 1)
     y = lambda val: 8 + (hi - val) / r * (h - 16)
     pts = " ".join(f"{x(i):.1f},{y(val):.1f}" for i, val in enumerate(v))
-    return (f'<svg viewBox="0 0 {w} {h}" class="on-courbe" role="img" aria-label="Résultat cumulé du plan en R">'
+    return (f'<svg viewBox="0 0 {w} {h}" class="on-courbe" role="img" aria-label="Résultat cumulé en R">'
             f'<line x1="6" x2="{w - 6}" y1="{y(0):.1f}" y2="{y(0):.1f}" class="z"/>'
             f'<polyline points="{pts}" class="{"up" if v[-1] >= 0 else "down"}"/></svg>')
 
@@ -266,19 +266,19 @@ def courbe_svg(cum, w=640, h=150):
 def bloc_suivi(histo, compte, methode=""):
     h = []
     regles = "".join(f'<div><dt>{esc(k)}</dt><dd>{esc(v)}</dd></div>' for k, v in regles_plan(compte))
-    h.append(f'<section><h2>Ton plan</h2><p class="pourquoi">Les règles exactes appliquées par la décision en haut de page, '
-             f'par le rejeu ci-dessous et par le backtest. Elles ne changent qu\'après un backtest.</p><dl class="on-regles">{regles}</dl></section>')
+    h.append(f'<section><h2>La stratégie du terminal</h2><p class="pourquoi">Les règles exactes appliquées par la décision en haut de page, '
+             f'par le rejeu ci-dessous et par le backtest. Elles sont figées depuis le 27/12/2026 : on ne les retouche pas après quelques pertes.</p><dl class="on-regles">{regles}</dl></section>')
     st = (histo or {}).get("stats")
     trades = (histo or {}).get("trades") or []
     if histo and histo.get("erreur"):
-        h.append(f'<section><h2>Le plan sur les 60 derniers jours</h2><p class="vide">Indisponible : {esc(histo["erreur"])}.</p></section>')
+        h.append(f'<section><h2>La stratégie sur les 12 derniers mois</h2><p class="vide">Indisponible : {esc(histo["erreur"])}.</p></section>')
     elif st:
         pf = "∞" if st["pf"] is None else fr(st["pf"], 2)
         h.append(
-            f'<section><h2>Le plan sur les 60 derniers jours</h2><p class="pourquoi">Ce que le plan aurait fait depuis le '
-            f'{st["debut"]:%d/%m}, rejoué sur les bougies 15 min du terminal avec les mêmes règles que la décision en direct. '
-            f'Approximatif : bougies 15 min (pas minute par minute) et, pour les jours passés, fenêtre d\'annonces de secours. '
-            f'Échantillon court : c\'est un contrôle, le backtest sur plusieurs années fait foi.</p>'
+            f'<section><h2>La stratégie sur les 12 derniers mois</h2><p class="pourquoi">Ce que la stratégie aurait fait depuis le '
+            f'{histo["debut"]:%d/%m/%Y}, rejouée sur les bougies 1 heure du terminal avec exactement les règles de la décision en direct, '
+            f'écart d\'achat et frais de nuit compris. Les trades d\'après le 27/12/2026 sont les seuls que personne n\'avait vus '
+            f'au moment d\'écrire les règles : ce sont eux qui diront si elle marche.</p>'
             f'<div class="on-kpis"><div><span class="k">Trades</span><b>{st["n"]}</b></div>'
             f'<div><span class="k">Réussite</span><b>{fr(st["reussite"], 0)} %</b></div>'
             f'<div><span class="k">Gain moyen</span><b class="{"up" if st["esp"] > 0 else "down"}">{fr(st["esp"], 2, True)} R</b></div>'
@@ -288,52 +288,50 @@ def bloc_suivi(histo, compte, methode=""):
             f'<div><span class="k">Pire baisse</span><b>{fr(st["dd"], 1)} R</b><small>pire série : {st["pire"]} pertes</small></div></div>'
             f'{courbe_svg(st["courbe"])}</section>')
     elif histo is not None:
-        h.append('<section><h2>Le plan sur les 60 derniers jours</h2><p class="vide">Aucun trade du plan sur la période : '
-                 'les filtres n\'ont jamais été tous verts en même temps.</p></section>')
+        h.append('<section><h2>La stratégie sur les 12 derniers mois</h2><p class="vide">Aucun trade sur la période : '
+                 'les conditions n\'ont jamais été toutes réunies.</p></section>')
     if trades:
         lig = "".join(
             f'<tr data-cle="{t["cle"]}" data-r="{"" if t["R"] is None or t["etat"] != "fini" else round(t["R"], 3)}">'
-            f'<th scope="row">{P.depuis_horloge(t["t_sig"]).strftime("%d/%m %H:%M")}</th>'
-            f'<td class="{"up" if t["sens"] > 0 else "down"}">{"Achat" if t["sens"] > 0 else "Vente"}</td><td>{esc(t["note"])}</td>'
-            f'<td>{esc(t["zone"])}</td><td class="num">{fr(t["entree"])}</td><td class="num">{fr(t["stop"])}</td>'
+            f'<th scope="row">{t["t"].tz_convert("Europe/Paris"):%d/%m/%y %H:%M}</th>'
+            f'<td class="num">{fr(t["entree"])}</td><td class="num">{fr(t["stop"])}</td><td class="num">{fr(t["objectif"])}</td>'
             f'<td>{esc(t["issue"])}</td>'
             f'<td class="num {"up" if (t["R"] or 0) > 0 else "down" if (t["R"] or 0) < 0 else ""}">'
-            f'{fr(t["R"], 2, True, " R") if t["R"] is not None and t["etat"] == "fini" else "en cours"}</td>'
+            f'{fr(t["R"], 2, True, " R") if t["R"] is not None and t["etat"] == "fini" else "—"}</td>'
             f'<td><div class="on-jr" role="group" aria-label="Ton trade"><button type="button" data-v="pris">Pris</button>'
             f'<button type="button" data-v="ignore">Ignoré</button></div></td></tr>' for t in trades[:40])
         h.append(
-            f'<section><h2>Journal : le plan et toi</h2><p class="pourquoi">Pour chaque trade du plan, indique si tu l\'as pris '
-            f'ou ignoré (mémorisé dans ce navigateur). Le bilan compare ce que tu as fait à ce que le plan a fait : si tes '
-            f'trades pris font moins bien que le plan, le problème est l\'exécution, pas la stratégie.</p>'
+            f'<section><h2>Journal : la stratégie et toi</h2><p class="pourquoi">Pour chaque trade de la stratégie, indique si tu l\'as pris '
+            f'ou ignoré (mémorisé dans ce navigateur). Le bilan compare ce que tu as fait à ce que la stratégie a fait : si tes '
+            f'trades pris font moins bien, le problème est l\'exécution, pas la stratégie.</p>'
             f'<div class="on-kpis" id="jr-bilan"><div><span class="k">Trades marqués</span><b id="jr-n">0</b></div>'
             f'<div><span class="k">Pris</span><b id="jr-pris">0</b><small id="jr-pris-r"></small></div>'
             f'<div><span class="k">Ignorés</span><b id="jr-ign">0</b><small id="jr-ign-r"></small></div>'
-            f'<div><span class="k">Suivi du plan</span><b id="jr-taux">—</b></div></div>'
-            f'<div class="tbl"><table class="on-tab on-journal"><thead><tr><th>Signal</th><th>Sens</th><th>Note</th><th>Zone</th>'
-            f'<th>Entrée</th><th>Stop</th><th>Issue</th><th>Résultat</th><th>Toi</th></tr></thead><tbody>{lig}</tbody></table></div></section>')
+            f'<div><span class="k">Suivi de la stratégie</span><b id="jr-taux">—</b></div></div>'
+            f'<div class="tbl"><table class="on-tab on-journal"><thead><tr><th>Achat du</th>'
+            f'<th>Entrée</th><th>Stop</th><th>Objectif</th><th>Issue</th><th>Résultat</th><th>Toi</th></tr></thead><tbody>{lig}</tbody></table></div></section>')
     if methode:
         h.append(methode)
     return "".join(h)
 
 
 METHODE = [
-    ("Comment lire la décision", "En haut de page, une seule réponse à la clôture de chaque bougie 15 min : ACHAT ou VENTE si les cinq "
-     "filtres sont verts et qu'un signal est actif, RIEN sinon, avec le filtre qui bloque et ce qui le débloquerait. Le ticket "
-     "donne l'ordre complet ; la taille est calculée sur ton compte (Réglages)."),
+    ("Comment lire la décision", "Une seule réponse. ACHAT : la cassure vient d'avoir lieu (entrée au marché) ou la position est en cours. ATTENDRE : la "
+     "tendance est bonne, il manque la cassure, et son prix est écrit. RIEN : la tendance n'est pas bonne, avec tout ce qui doit changer. "
+     "La taille est calculée sur ton compte (Réglages)."),
     ("Structure de marché", "Un sommet (ou creux) est confirmé quand les deux bougies de chaque côté sont plus basses (plus hautes). "
      "La tendance d'une unité de temps est le sens de la dernière clôture au-delà du dernier sommet ou creux confirmé."),
     ("Zones OB, FVG et S/R", "FVG : trou laissé entre la bougie n-2 et la bougie n par un mouvement rapide ; contact au 50 %. "
      "OB : dernière bougie opposée avant ce mouvement ; contact en haut de l'OB (en bas pour une vente). S/R : niveau touché "
-     "au moins 3 fois. Une zone vit 5 jours et meurt si une bougie clôture au-delà."),
-    ("Le fondamental du plan", "Taux réels, dollar et taux 2 ans bougent ensemble : ils comptent pour un seul signal. Sur 5 jours, "
-     "chacun vote si son mouvement dépasse son seuil ; il faut deux votes du même côté pour que le bloc penche. Le reste de "
-     "l'onglet Fondamental est du contexte."),
-    ("Pourquoi un backtest", "Une règle qui a l'air logique peut perdre de l'argent. Le backtest rejoue le plan minute par minute "
-     "sur plusieurs années, avec l'écart achat-vente, et compare des variantes (sans tel filtre, avec tel autre). On ne change "
-     "une règle que si le backtest le justifie."),
+     "au moins 3 fois. Une zone vit 5 jours et meurt si une bougie clôture au-delà. Ce sont des repères : entrer sur un FVG a perdu dans tous nos tests."),
+    ("Les trois moteurs macro", "Taux réels, dollar et taux 2 ans bougent ensemble : ils comptent pour un seul signal. Sur 5 jours, "
+     "chacun vote si son mouvement dépasse son seuil ; il faut deux votes du même côté pour que le bloc penche. C'est du contexte "
+     "pour comprendre : ajouté aux règles d'entrée, il n'a jamais amélioré les tests."),
+    ("Pourquoi un backtest", "Une règle qui a l'air logique peut perdre de l'argent. Le backtest rejoue les règles sur plusieurs années, "
+     "avec l'écart achat-vente et les frais de nuit, et les compare à des achats au hasard."),
     ("Les limites", "Les données gratuites ont du retard (Yahoo, environ 10 min) et le terminal se met à jour toutes les 15 min : "
      "vérifie toujours le prix sur ta plateforme. Le prix est celui du future COMEX converti en spot ; l'écart avec ton broker est "
-     "réglable. Aucun outil ne garantit un résultat : le plan donne un cadre, le risque reste le tien."),
+     "réglable. Aucun outil ne garantit un résultat : la stratégie donne un cadre, le risque reste le tien."),
 ]
 
 

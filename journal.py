@@ -352,7 +352,7 @@ T.journal = {
     var set = function(id, v, d){ var el = document.getElementById(id); if (el && v != null) el.value = String(Number(v).toFixed(d)).replace('.', ','); };
     $('#jr-t').value = maintenantLocal(); $('#jr-sens').value = String(o.sens);
     set('jr-entree', o.entree, 2); set('jr-stop', o.stop, 2); set('jr-lots', o.lots, 2);
-    $('#jr-setup').value = o.verdict === 'HORS PLAN' ? 'Hors plan' : 'Plan';
+    $('#jr-setup').value = o.verdict === 'HORS STRATÉGIE' ? 'Hors plan' : 'Plan';
     var f = $('#jr-form'); if (f) f.scrollIntoView({block: 'center'});
     msg('Vérifie les valeurs puis clique sur « Ajouter le trade ».');
   }

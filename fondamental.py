@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 """
-ONGLET FONDAMENTAL : la lecture macro d'un desk or, reliée à la décision du plan
+ONGLET FONDAMENTAL : la lecture macro d'un desk or, le contexte de la décision
 ================================================================================
 
 Ordre de lecture, du plus décisif au plus contextuel :
-  1. Verdict du plan  : le bloc Fed / dollar / taux réels, le SEUL fondamental qui entre dans la décision,
+  1. Contexte macro   : le bloc Fed / dollar / taux réels (n'entre pas dans la décision),
                         avec ses trois composantes, leurs seuils et ce qui le ferait basculer.
   2. Ce qui fait bouger l'or en ce moment : régression glissante de l'or sur les taux réels et le dollar
                         (sensibilités, part expliquée, mouvement attendu contre mouvement réel). Quand la macro
@@ -280,7 +280,7 @@ def analyser(y, f, a, cal, now):
 def synthese(F):
     fl, rg = F["filtre"], F.get("regime")
     mot = {1: "HAUSSIER", -1: "BAISSIER", 0: "NEUTRE"}[fl["bloc"]]
-    phrases = [f"Fondamental du plan {mot.lower()} pour l'or : il {fl['effet'].split(',')[0]}."]
+    phrases = [f"Les trois moteurs macro : {mot.lower()} pour l'or."]
     if rg:
         if rg["r2_60"] < 0.15:
             phrases.append("L'or est décroché des taux et du dollar : les flux mènent, la technique prime.")
@@ -326,11 +326,11 @@ def bloc_html(F, ia_html=""):
         f'<small>sur 5 jours · vote si ±{fr(c["seuil"], 1 if c["unite"] == " %" else 0)}{c["unite"]} · '
         f'<em>{"+1 pour l" + chr(39) + "or" if c["vote"] > 0 else "−1 pour l" + chr(39) + "or" if c["vote"] < 0 else "0"}</em></small>'
         f'<p>{esc(c["nom"])} {esc(c["lecture"])}.</p></div>' for c in fl["comps"])
-    h = [f'<section class="fd"><div class="fd-hero {COUL[fl["bloc"]]}"><div class="fd-hero-g"><span class="k">Fondamental du plan</span>'
-         f'<b>{mot}</b><span class="fd-effet">pour l\'or · {esc(fl["effet"])}</span></div>'
+    h = [f'<section class="fd"><div class="fd-hero {COUL[fl["bloc"]]}"><div class="fd-hero-g"><span class="k">Contexte macro</span>'
+         f'<b>{mot}</b><span class="fd-effet">pour l\'or sur 5 jours</span></div>'
          f'<p class="fd-synth">{esc(F["synthese"])}</p></div>'
-         f'<p class="pourquoi">Le seul fondamental qui entre dans la décision : taux réels, dollar et taux 2 ans comptés comme <b>un</b> '
-         f'signal, parce qu\'ils bougent ensemble. Il faut deux composantes sur trois du même côté pour qu\'il penche. '
+         f'<p class="pourquoi">Taux réels, dollar et taux 2 ans, comptés comme <b>un</b> seul signal parce qu\'ils bougent ensemble. '
+         f'Ce contexte aide à comprendre ; il n\'entre pas dans la décision, car il n\'a jamais amélioré les tests. Il faut deux composantes sur trois du même côté pour qu\'il penche. '
          f'{esc(fl["bascule"])}</p><div class="fd-comps">{comps}</div></section>']
 
     rg = F.get("regime")

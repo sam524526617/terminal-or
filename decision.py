@@ -3,21 +3,25 @@
 MOTEUR DE DÉCISION EN DIRECT : ACHAT, VENTE ou RIEN, avec l'ordre prêt à passer
 ==============================================================================
 
-Applique les règles de plan.py (les mêmes que le backtest) aux bougies du terminal, à la clôture de la
-dernière bougie 15 min. Une seule réponse en haut de la page :
-  - ACHAT / VENTE : un ordre limite est à placer (ou une position du plan est en cours), avec entrée, stop,
-    objectifs, taille et invalidation ;
-  - RIEN : le premier filtre qui bloque, et ce qui le débloquerait.
+Applique les règles de strategie.py (le même fichier que le test final, backtest/test_final.py) aux bougies 1 h du
+terminal. Une seule réponse en haut de la page :
+  - ACHAT : la cassure vient d'avoir lieu (entrée au marché) ou une position de la stratégie est en cours ;
+  - ATTENDRE : les conditions sont réunies, il manque la cassure ;
+  - RIEN : les conditions ne sont pas réunies, avec ce qui les débloquerait.
+La stratégie ne vend jamais : les ventes ont perdu dans 3 régimes sur 4 depuis 2022.
+La structure par unité de temps et les zones (plan.py) restent affichées dans l'écran Technique, comme contexte.
 """
 
 import html
 import json
-from datetime import datetime, timedelta
+from datetime import date, timedelta
 
 import numpy as np
 import pandas as pd
 
 import plan as P
+import regime as RG
+import strategie as ST
 
 try:
     from zoneinfo import ZoneInfo
@@ -27,6 +31,8 @@ except ImportError:  # pragma: no cover
 FLECHE = {1: "▲", -1: "▼", 0: "–"}
 RETARD_MAX_MIN = 50      # bougie 15 min terminée depuis plus longtemps alors que le marché est ouvert : données en retard
 MOT_SENS = {1: "ACHAT", -1: "VENTE", 0: "RIEN"}
+RETARD_SOURCE_MIN = 20    # au-delà, une bougie 1 h est considérée comme complète même sans bougie suivante
+ECART_USD = 0.50         # écart achat-vente supposé pour rejouer la stratégie sur les bougies du terminal
 
 
 def esc(x):
@@ -48,22 +54,71 @@ def heure(t_horloge):
 # DONNÉES
 # ---------------------------------------------------------------------------
 
+def _paques(an):
+    a, b, c = an % 19, an // 100, an % 100
+    h = (19 * a + b - b // 4 - (b - (b + 8) // 25 + 1) // 3 + 15) % 30
+    k = (32 + 2 * (b % 4) + 2 * (c // 4) - h - c % 4) % 7
+    m = (a + 11 * h + 22 * k) // 451
+    x = h + k - 7 * m + 114
+    return date(an, x // 31, x % 31 + 1)
+
+
+def jours_speciaux(an):
+    """Calendrier du COMEX (heure de New York) : ({jours sans séance}, {jour: heure de fermeture anticipée})."""
+    def nieme(mois, jour_sem, n):
+        d = date(an, mois, 1)
+        return d + timedelta(days=(jour_sem - d.weekday()) % 7 + 7 * (n - 1))
+    noel, an1 = date(an, 12, 25), date(an, 1, 1)
+    fermes = {_paques(an) - timedelta(days=2)}
+    fermes.add(noel - timedelta(days=1) if noel.weekday() == 5 else noel + timedelta(days=1) if noel.weekday() == 6 else noel)
+    if an1.weekday() != 5:
+        fermes.add(an1 + timedelta(days=1) if an1.weekday() == 6 else an1)
+    tg = nieme(11, 3, 4)
+    memorial = date(an, 5, 31) - timedelta(days=date(an, 5, 31).weekday())
+    courts = {d: 14.5 for d in (nieme(1, 0, 3), nieme(2, 0, 3), memorial, nieme(9, 0, 1), tg)}
+    for d in (date(an, 6, 19), date(an, 7, 4)):
+        courts[d - timedelta(days=1) if d.weekday() == 5 else d + timedelta(days=1) if d.weekday() == 6 else d] = 14.5
+    for d in (tg + timedelta(days=1), date(an, 12, 24)):
+        if d.weekday() < 5 and d not in fermes:
+            courts[d] = 13.75
+    return fermes, courts
+
+
+def _cote(ny):
+    """L'or cote-t-il à cet instant ? (heure de New York) Renvoie (ouvert, raison)."""
+    fermes, courts = jours_speciaux(ny.year)
+    j, h, d = ny.weekday(), ny.hour + ny.minute / 60, ny.date()
+    if (j == 4 and h >= 17) or j == 5 or (j == 6 and h < 18):
+        return False, "week-end"
+    if d in fermes and h < 18:
+        return False, "jour férié"
+    if h >= 18 and d + timedelta(days=1) in (fermes | (jours_speciaux(ny.year + 1)[0] if d.month == 12 else set())):
+        return False, "jour férié"
+    if d in fermes and j == 4:
+        return False, "jour férié"
+    if d in courts and courts[d] <= h < 18:
+        return False, "jour férié américain"
+    if 17 <= h < 18:
+        return False, "pause quotidienne"
+    return True, None
+
+
 def etat_marche(maintenant):
-    """L'or cote du dimanche 18 h au vendredi 17 h (heure de New York), avec une pause chaque jour de 17 h à 18 h."""
+    """L'or cote du dimanche 18 h au vendredi 17 h (heure de New York), avec une pause chaque jour de 17 h à 18 h,
+    les jours fériés du COMEX et les fermetures anticipées."""
     try:
         ny = maintenant.astimezone(ZoneInfo("America/New_York"))
     except Exception:
         return {"ouvert": True, "raison": None, "reouverture": None}
-    j, h = ny.weekday(), ny.hour + ny.minute / 60
-    weekend = (j == 4 and h >= 17) or j == 5 or (j == 6 and h < 18)
-    pause = not weekend and 17 <= h < 18
-    if not weekend and not pause:
+    ouvert, raison = _cote(ny)
+    if ouvert:
         return {"ouvert": True, "raison": None, "reouverture": None}
     r = ny.replace(hour=18, minute=0, second=0, microsecond=0)
-    if weekend:
-        r += timedelta(days=(6 - j) % 7)
-    return {"ouvert": False, "raison": "week-end" if weekend else "pause quotidienne",
-            "reouverture": r.astimezone(maintenant.tzinfo)}
+    if r <= ny:
+        r += timedelta(days=1)
+    while not _cote(r)[0]:          # les séances ouvrent toujours à 18 h
+        r += timedelta(days=1)
+    return {"ouvert": False, "raison": raison, "reouverture": r.astimezone(maintenant.tzinfo)}
 
 
 def unites_de_temps(intra, maintenant_utc):
@@ -102,63 +157,71 @@ def bloque_par_annonce(cal):
 # DÉCISION
 # ---------------------------------------------------------------------------
 
-def historique(ctx, tf, fond_hist, cal, ajust):
-    """Le plan rejoué sur toutes les bougies 15 min disponibles (environ 60 jours) : ce qu'il aurait fait.
-    Fondamental jour par jour (fond_hist), annonces : calendrier si connu, sinon fenêtre de secours."""
-    m15 = tf["M15"]
-    n = len(m15)
-    T = m15.index.to_numpy().astype("datetime64[ns]").astype(np.int64)
-    H, L, C = ctx["h"], ctx["l"], ctx["c"]
-    bloque_cal = bloque_par_annonce(cal)
-    bloque = lambda t: bloque_cal(t) or P.annonce_probable(t)
-    if fond_hist is not None and len(fond_hist):
-        f_dates, f_vals = pd.DatetimeIndex(fond_hist.index).to_numpy(), fond_hist.to_numpy()
-    sigs = []
-    for i in range(60, n):
-        if not (ctx["st"]["M15"]["bos_h"][i] or ctx["st"]["M15"]["bos_b"][i]):
+def bougies_h1(intra, maintenant):
+    """Bougies 1 h terminées, avec fuseau, pour strategie.py."""
+    hb = intra.get("heures")
+    if hb is None or len(hb) < 300:
+        return None
+    h = hb[["open", "high", "low", "close"]].dropna()
+    if h.index.tz is None:
+        h.index = h.index.tz_localize("UTC")
+    h = h[~h.index.duplicated(keep="last")].sort_index()
+    fin, now = h.index + pd.Timedelta(hours=1), pd.Timestamp(maintenant)
+    # la source a environ 10 min de retard : une bougie n'est complète que si une bougie 15 min plus récente existe,
+    # ou si le marché a fermé juste après (20 min de marge)
+    b = intra["barres"].index
+    dernier = (b.tz_localize("UTC") if b.tz is None else b).max()
+    return h[(fin <= dernier) | (fin + pd.Timedelta(minutes=RETARD_SOURCE_MIN) <= now)]
+
+
+def fermetures(maintenant, jours=12):
+    """Fermetures exceptionnelles à venir (jours fériés), en instants ISO, pour l'horloge de la page."""
+    t = pd.Timestamp(maintenant).floor("15min") - pd.Timedelta(days=1)
+    out, debut = [], None
+    for _ in range((jours + 1) * 96):
+        ny = t.tz_convert("America/New_York")
+        ferie = (_cote(ny)[1] or "").startswith("jour férié")
+        if ferie and debut is None:
+            debut = t
+        if not ferie and debut is not None:
+            out.append([debut.isoformat(), t.isoformat()])
+            debut = None
+        t += pd.Timedelta(minutes=15)
+    return out
+
+
+def rejouer(h1, X):
+    """La stratégie rejouée sur les bougies du terminal (environ 2 ans). Mêmes règles que le test final : achat à
+    l'écart près, frais de nuit, pas d'entrée à l'heure des grandes annonces."""
+    ask = h1 + ECART_USD
+    ny = h1.index.tz_convert(ST.NY)
+    bloque = ((ny.weekday < 5) & (ny.hour == 8)) | (np.array([d in P.FOMC for d in ny.date]) & np.isin(ny.hour, [13, 14]))
+    return ST.net(ST.simuler(X, h1, ask, bloque=bloque))
+
+
+def bilan(tr, ajust, depuis):
+    """Trades de la stratégie depuis une date, pour l'écran Suivi."""
+    pris = []
+    for x in tr.itertuples() if len(tr) else ():
+        if x.t < depuis:
             continue
-        fv = 0
-        if fond_hist is not None and len(fond_hist):
-            jour = pd.Timestamp(ctx["fins"][i]).normalize()
-            p = int(np.searchsorted(f_dates, np.datetime64(jour - pd.Timedelta(days=1)), side="right")) - 1
-            fv = int(f_vals[p]) if p >= 0 else 0
-        for d in (1, -1):
-            for s_ in P.signal(ctx, i, d, fv) or []:
-                if s_["entree_type"] == "ce" and P.filtres_ok(s_) and not bloque(s_["t_sig"]):
-                    sigs.append(s_)
-    pris, occupe, jours = [], None, {}
-    for s_ in sorted(sigs, key=lambda x: x["t_sig"]):
-        t_e, t_s, r, issue, etat = P.suivre_ordre(s_, T, H, L, C, bloque=bloque)
-        if t_e is None:
-            continue
-        if occupe is not None and t_e < occupe:
-            continue
-        j = t_e.normalize()
-        nb, clos = jours.setdefault(j, [0, []])
-        if nb >= P.MAX_TRADES_JOUR or sum(x for t, x in clos if t is not None and t <= t_e) <= P.PERTE_MAX_JOUR_R:
-            continue
-        jours[j][0] += 1
-        clos.append((t_s, r if etat == "fini" else 0.0))
-        occupe = t_s if t_s is not None else pd.Timestamp.max
-        pris.append({"t_sig": s_["t_sig"], "t_entree": t_e, "t_sortie": t_s, "sens": s_["sens"], "note": s_["note"],
-                     "zone": P.RANGS[s_["rang_zone"]], "entree": s_["entree"] + ajust, "stop": s_["stop"] + ajust,
-                     "tp1": s_["tp1"] + ajust, "tp2": s_["tp2"] + ajust, "R": r, "issue": issue, "etat": etat,
-                     "cle": pd.Timestamp(s_["t_sig"]).strftime("%Y%m%d%H%M") + ("A" if s_["sens"] > 0 else "V")})
-    finis = [x["R"] for x in pris if x["etat"] == "fini" and x["R"] is not None]
+        fini = x.issue != "en cours"
+        pris.append({"t": x.t, "t_sortie": x.t_sortie if fini else None, "entree": x.entree + ajust, "stop": x.stop + ajust,
+                     "objectif": x.objectif + ajust, "R": float(x.R), "issue": x.issue, "etat": "fini" if fini else "en cours",
+                     "cle": x.t.strftime("%Y%m%d%H%M") + "S"})
+    R = np.array([x["R"] for x in pris if x["etat"] == "fini"])
     st = None
-    if finis:
-        R = np.array(finis)
+    if len(R):
         cum = np.cumsum(R)
         serie = pire = 0
-        for x in R:
-            serie = serie + 1 if x < 0 else 0
+        for r in R:
+            serie = serie + 1 if r < 0 else 0
             pire = max(pire, serie)
         pertes = -R[R < 0].sum()
         st = {"n": len(R), "reussite": float((R > 0).mean() * 100), "esp": float(R.mean()), "total": float(cum[-1]),
               "pf": float(R[R > 0].sum() / pertes) if pertes else None,
-              "dd": float((cum - np.maximum.accumulate(np.r_[0, cum])[1:]).min()), "pire": pire,
-              "debut": P.depuis_horloge(m15.index[60]), "courbe": cum.tolist()}
-    return {"trades": pris[::-1], "stats": st}
+              "dd": float((cum - np.maximum.accumulate(np.r_[0, cum])[1:]).min()), "pire": pire, "courbe": cum.tolist()}
+    return {"trades": pris[::-1], "stats": st, "debut": depuis}
 
 
 def decider(data, maintenant, ajust, fond_vals, compte, fond_hist=None):
@@ -169,182 +232,115 @@ def decider(data, maintenant, ajust, fond_vals, compte, fond_hist=None):
         return None
     try:
         tf, now = unites_de_temps(intra, maintenant)
+        h1 = bougies_h1(intra, maintenant)
     except Exception as e:  # le terminal ne doit jamais tomber à cause du bloc de décision
         return {"erreur": f"bougies inutilisables ({e})"}
-    if tf is None:
+    if tf is None or h1 is None:
         return {"erreur": "pas assez de bougies 15 min et 1 h"}
     ctx = P.contexte(tf)
-    m15 = tf["M15"]
-    n = len(m15)
-    i_der = n - 1
+    i_der = len(tf["M15"]) - 1
     sp = lambda v: None if v is None else v + ajust
     px = float(ctx["c"][i_der])
     fond = P.bloc_fondamental(*fond_vals)
     tend = {k: int(ctx["tend"][k][i_der]) for k in ("W", "D", "H4", "H1")}
     cal = data.get("cal") or []
-    bloque = bloque_par_annonce(cal)
+    X = ST.preparer(h1)
+    x = X.iloc[-1]
+    if not np.isfinite(x["s200"]) or not isinstance(x["regime"], str):
+        return {"erreur": "pas assez d'historique 1 h pour la moyenne 200 jours"}
+    contexte_ok = bool(x["contexte"])
+    tr = rejouer(h1, X)
+    fin_h1 = h1.index[-1] + pd.Timedelta(hours=1)
+    marche = etat_marche(maintenant)
+    retard = max(0.0, (pd.Timestamp(now) - pd.Timestamp(ctx["fins"][i_der])).total_seconds() / 60)
+    en_retard = bool(marche["ouvert"] and retard > RETARD_MAX_MIN)
 
-    # ---- signaux de la journée de trading (règles de compte) et ordres encore actifs ----
-    jour = pd.Timestamp(ctx["fins"][i_der]).normalize()
-    i0 = max(30, min(int(np.searchsorted(ctx["fins"], np.datetime64(jour))), n - 1 - P.FENETRE_DECL - 8))
-    T = m15.index.to_numpy().astype("datetime64[ns]").astype(np.int64)
-    H, L, C = ctx["h"], ctx["l"], ctx["c"]
-    vus = []
-    for i in range(i0, n):
-        for d in (1, -1):
-            for s in P.signal(ctx, i, d, fond) or []:
-                if s["entree_type"] != "ce":
-                    continue
-                s["filtres"] = P.filtres_ok(s) and not bloque(s["t_sig"])
-                t_e, t_s, r, issue, etat = P.suivre_ordre(s, T, H, L, C, bloque=bloque)
-                s.update(t_entree=t_e, t_sortie=t_s, R=r, issue=issue, etat=etat)
-                vus.append(s)
-    vus.sort(key=lambda s: s["t_sig"])
-    # Un ordre encore « en attente » est périmé si son délai est dépassé à l'heure réelle, même sans nouvelle bougie
-    # (week-end, pause, données en retard) : on ne propose jamais un ordre qui n'est plus valable.
-    for s in vus:
-        if s["etat"] == "attente" and now > pd.Timestamp(s["t_sig"]) + pd.Timedelta(minutes=P.ORDRE_VIE_MIN):
-            s.update(etat="fini", issue="non exécuté", R=None)
-    pris, occupe, nb_jour, r_jour = [], None, 0, 0.0
-    for s in vus:
-        if not s["filtres"]:
-            continue
-        t_ref = s["t_entree"] or s["t_sig"]
-        if occupe is not None and t_ref < occupe:
-            continue
-        if s["t_entree"] is not None and pd.Timestamp(s["t_entree"]).normalize() == jour:
-            if nb_jour >= P.MAX_TRADES_JOUR or r_jour <= P.PERTE_MAX_JOUR_R:
-                continue
-            nb_jour += 1
-            if s["etat"] == "fini" and s["R"] is not None:
-                r_jour += s["R"]
-        if s["etat"] in ("attente", "en cours", "tp1") or s["t_entree"] is not None:
-            pris.append(s)
-            occupe = s["t_sortie"] if s["t_sortie"] is not None else pd.Timestamp.max
-    actif = next((s for s in reversed(pris) if s["etat"] in ("attente", "en cours", "tp1")), None)
-    limite = nb_jour >= P.MAX_TRADES_JOUR or r_jour <= P.PERTE_MAX_JOUR_R
-
-    # ---- état des cinq filtres maintenant ----
+    # ---- annonces ----
     t_now_paris = P.depuis_horloge(now)
     evts = annonces_fortes(cal)
     proche = next((e for e in evts if abs((e["date"] - t_now_paris).total_seconds()) <= P.NEWS_MIN * 60), None)
     suivante = next((e for e in evts if e["date"] > t_now_paris), None)
-    d = tend["D"] if (tend["D"] != 0 and tend["D"] == tend["H4"]) else 0
-    d_ref = d or tend["D"] or tend["H4"]
-    mot = {1: "haussier", -1: "baissier", 0: "neutre"}
-    st = ctx["st"]
 
-    def niveau_cassure(tfk, sens):
-        x = st[tfk]["der_h" if sens > 0 else "der_l"]
-        if x is None:
-            return None
-        return None if x[1] else x[0]
+    # ---- position ou signal ----
+    # plafond de la PROCHAINE bougie : plus haut des 20 dernières heures terminées
+    niveau = float(h1["high"].tail(ST.N_CASSURE).max())
+    pos = tr.iloc[-1] if len(tr) and tr.iloc[-1]["issue"] == "en cours" else None
+    frais = pd.Timestamp(maintenant) - fin_h1 < pd.Timedelta(minutes=60)
+    signal = bool(pos is None and x["signal"] and frais and marche["ouvert"] and not en_retard and not proche)
 
-    filtres, deb = [], []          # deb : tout ce qui doit changer pour débloquer, dans l'ordre des filtres
-    # 1. annonces
+    # ---- les cinq conditions ----
+    filtres, deb = [], []
+    nom_reg = RG.LIB[x["regime"]].lower()
+    if x["ok_regime"]:
+        filtres.append(("Régime", f"{nom_reg.capitalize()} : les achats y ont gagné depuis 2022", "ok"))
+    else:
+        filtres.append(("Régime", f"{nom_reg.capitalize()} : la stratégie n'achète pas", "ko"))
+        deb.append("Régime : il doit repasser en tendance haussière ou en transition.")
+    s200, veille = sp(float(x["s200"])), sp(float(x["clot_veille"]))
+    ec = (veille / s200 - 1) * 100
+    if x["ok_200"]:
+        filtres.append(("Tendance longue", f"Or {fr(ec, 1, True)} % au-dessus de sa moyenne 200 jours ({fr(s200, 0)})", "ok"))
+    else:
+        filtres.append(("Tendance longue", f"Or {fr(abs(ec), 1)} % sous sa moyenne 200 jours ({fr(s200, 0)})", "ko"))
+        deb.append(f"Tendance longue : clôture du jour au-dessus de {fr(s200, 0)}, la moyenne 200 jours ({fr(s200 - sp(px), 0, True)} $).")
+    if x["ok_h4"]:
+        filtres.append(("Pente 4 h", "La moyenne 50 en 4 h monte", "ok"))
+    else:
+        filtres.append(("Pente 4 h", "La moyenne 50 en 4 h ne monte pas", "ko"))
+        deb.append("Pente 4 h : la moyenne 50 en 4 h doit se remettre à monter.")
     if proche:
-        fin_blocage = proche["date"] + timedelta(minutes=P.NEWS_MIN)
-        filtres.append(("Annonces", f"{proche['titre']} à {proche['date']:%H:%M} : zone interdite", "ko"))
-        deb.append(f"Annonces : attendre {fin_blocage:%H:%M}, 30 min après {proche['titre']}.")
+        filtres.append(("Annonces", f"{proche['titre']} à {proche['date']:%H:%M} : pas d'entrée à ±{P.NEWS_MIN} min", "ko"))
+        deb.append(f"Annonces : attendre {proche['date'] + timedelta(minutes=P.NEWS_MIN):%H:%M}, 30 min après {proche['titre']}.")
     else:
-        txt = (f"Rien à ±30 min · prochaine forte : {suivante['titre']} à {suivante['date']:%H:%M}"
-               if suivante and suivante["date"] - t_now_paris < timedelta(hours=24) else "Aucune annonce forte proche")
-        filtres.append(("Annonces", txt, "ok"))
-    # 2. fondamental
-    if d_ref and fond == -d_ref:
-        filtres.append(("Fondamental", f"Bloc Fed / dollar / taux {mot[fond]} : contre {'un achat' if d_ref > 0 else 'une vente'}", "ko"))
-        deb.append("Fondamental : le bloc Fed / dollar / taux réels doit redevenir neutre (taux et dollar qui se calment).")
+        filtres.append(("Annonces", f"Prochaine forte : {suivante['titre']} à {suivante['date']:%H:%M}"
+                        if suivante and suivante["date"] - t_now_paris < timedelta(hours=24) else "Aucune annonce forte proche", "ok"))
+    if pos is not None:
+        filtres.append(("Cassure", f"Entrée le {pos['t'].tz_convert('Europe/Paris'):%d/%m à %H:%M}, position en cours", "ok"))
+    elif signal:
+        filtres.append(("Cassure", f"Clôture 1 h au-dessus du plus haut de 20 h ({fr(sp(float(x['plafond'])))})", "ok"))
+    elif contexte_ok:
+        filtres.append(("Cassure", f"Attendre une clôture 1 h au-dessus de {fr(sp(niveau))}", "wait"))
+        deb.append(f"Cassure : clôture 1 h au-dessus de {fr(sp(niveau))} ({fr(niveau - px, 0, True)} $), le plus haut des 20 dernières heures.")
     else:
-        filtres.append(("Fondamental", f"Bloc Fed / dollar / taux {mot[fond]}", "ok"))
-    # 3. tendance
-    t_txt = " · ".join(f"{k} {FLECHE[tend[k]]}" for k in ("W", "D", "H4", "H1"))
-    if not d:
-        filtres.append(("Tendance", f"{t_txt} : Daily et H4 pas alignés", "ko"))
-        if tend["D"]:
-            niv = niveau_cassure("H4", tend["D"])
-            deb.append(f"Tendance : le H4 doit recasser dans le sens du Daily, clôture H4 "
-                       f"{'au-dessus de' if tend['D'] > 0 else 'sous'} {fr(sp(niv))}." if niv is not None else
-                       "Tendance : le H4 doit former un nouveau point puis casser dans le sens du Daily.")
-        else:
-            deb.append("Tendance : le Daily n'a pas de direction, attendre une cassure de structure en Daily.")
-    elif tend["H1"] == -d:
-        filtres.append(("Tendance", f"{t_txt} : le H1 contredit", "ko"))
-        niv = niveau_cassure("H1", d)
-        deb.append(f"Tendance : clôture H1 {'au-dessus de' if d > 0 else 'sous'} {fr(sp(niv))} pour réaligner le H1."
-                   if niv is not None else "Tendance : le H1 doit recasser dans le sens du Daily et du H4.")
-    else:
-        filtres.append(("Tendance", f"{t_txt} : {MOT_SENS[d].lower()}s seulement", "ok"))
-    # 4. zone
-    zone_txt, zone_ok, prochaine_zone = None, False, None
-    if d:
-        rang = int(ctx["arme"][d][max(0, i_der - P.FENETRE_DECL):i_der + 1].max())
-        if actif and actif["sens"] == d:
-            zone_ok, zone_txt = True, f"Prix revenu dans une zone {P.RANGS[actif['rang_zone']]}"
-        elif rang:
-            zone_ok, zone_txt = True, f"Prix revenu dans une zone {P.RANGS[rang]}"
-        cand = [z for z in ctx["vierges"] if z[0] == d and ((z[5] < px) if d > 0 else (z[5] > px))]
-        cand.sort(key=lambda z: abs(z[5] - px))
-        if cand:
-            z = cand[0]
-            prochaine_zone = (f"{z[2]} {P.RANGS[z[1]]} {fr(sp(z[3]), 1)}–{fr(sp(z[4]), 1)} "
-                              f"(à {fr(abs(z[5] - px), 1)} $)")
-    ko_avant = any(x[2] == "ko" for x in filtres)
-    if ko_avant:
-        filtres.append(("Zone", "Vérifiée après les filtres précédents", "wait"))
-    elif zone_ok:
-        filtres.append(("Zone", zone_txt, "ok"))
-    else:
-        filtres.append(("Zone", f"Attendre : {prochaine_zone}" if prochaine_zone else
-                        "Aucune zone OB / FVG intacte dans ce sens", "wait"))
-        deb.append(f"Zone : attendre le retour du prix dans la zone {prochaine_zone}." if prochaine_zone else
-                   "Zone : attendre qu'une nouvelle zone OB / FVG / S-R se forme en M30, H1 ou H4.")
-    # 5. déclencheur
-    if any(x[2] in ("ko", "wait") for x in filtres):
-        filtres.append(("Déclencheur", "Vérifié après les filtres précédents", "wait"))
-    elif actif:
-        filtres.append(("Déclencheur", f"Cassure M15 à {heure(actif['t_sig'])} qui laisse un FVG", "ok"))
-    else:
-        niv = niveau_cassure("M15", d)
-        filtres.append(("Déclencheur", "Attendre une cassure M15 qui laisse un FVG", "wait"))
-        deb.append(f"Déclencheur : clôture M15 {'au-dessus de' if d > 0 else 'sous'} {fr(sp(niv))} en laissant un FVG."
-                   if niv is not None else "Déclencheur : attendre une cassure de structure M15 qui laisse un FVG.")
+        filtres.append(("Cassure", "Vérifiée quand la tendance est bonne", "wait"))
 
-    # ---- verdict ----
+    jour = ST.seance(pd.DatetimeIndex([maintenant]))[0]
+    auj = tr[ST.seance(pd.DatetimeIndex(tr["t"])) == jour] if len(tr) else tr
+    sorties = tr[[t is not None and t is not pd.NaT and ST.seance(pd.DatetimeIndex([t]))[0] == jour for t in tr["t_sortie"]]] if len(tr) else tr
     out = {"maj": P.depuis_horloge(ctx["fins"][i_der]), "px": sp(px), "fond": fond, "tend": tend, "filtres": filtres, "ajust": ajust,
-           "nb_jour": nb_jour, "r_jour": r_jour, "rsi": float(ctx["r15"][i_der]), "erreur": None,
-           "journal": [dict(s, entree=sp(s["entree"]), stop=sp(s["stop"])) for s in pris if s["t_entree"] is not None
-                       and pd.Timestamp(s["t_entree"]).normalize() == jour],
-           "suivante": suivante}
-    marche = etat_marche(maintenant)
-    retard = max(0.0, (pd.Timestamp(now) - pd.Timestamp(ctx["fins"][i_der])).total_seconds() / 60)
-    out.update(marche=marche, retard_min=retard, en_retard=bool(marche["ouvert"] and retard > RETARD_MAX_MIN),
-               contrat=intra.get("contrat"))
+           "nb_jour": len(auj), "r_jour": float(sorties["R"].sum()) if len(sorties) else 0.0, "rsi": float(ctx["r15"][i_der]),
+           "erreur": None, "suivante": suivante, "contexte_ok": contexte_ok, "niveau": sp(niveau), "regime": x["regime"],
+           "s200": s200, "marche": marche, "retard_min": retard, "en_retard": en_retard, "contrat": intra.get("contrat"),
+           "sorties": [{"t": r_.t, "R": float(r_.R), "issue": r_.issue, "entree": sp(r_.entree), "stop": sp(r_.stop),
+                        "objectif": sp(r_.objectif)} for r_ in sorties.itertuples()] if len(sorties) else []}
     try:
-        out["tech"] = technique(ctx, tf, px, sp, d)
+        out["tech"] = technique(ctx, tf, px, sp, 1 if contexte_ok else 0)
     except Exception as e:
         out["tech"] = {"erreur": str(e)[:120]}
-    try:
-        out["histo"] = historique(ctx, tf, fond_hist, cal, ajust)
-    except Exception as e:
-        out["histo"] = {"erreur": str(e)[:120], "trades": [], "stats": None}
-    if actif and not (limite and actif["etat"] == "attente"):
-        a = actif
-        risque = a["risque"]
-        lots = compte["capital"] * compte.get("risque_pct", P.RISQUE_PCT) / 100 / (risque * compte.get("once_par_lot", 100))
-        out.update(verdict=a["sens"], note=a["note"], etat=a["etat"],
-                   ordre={"sens": a["sens"], "entree": sp(a["entree"]), "stop": sp(a["stop"]), "tp1": sp(a["tp1"]),
-                          "tp2": sp(a["tp2"]), "tp2_liq": a["tp2_liquidite"], "risque": risque,
-                          "lots": int(lots * 100) / 100, "t_sig": a["t_sig"],
-                          "expire": a["t_sig"] + pd.Timedelta(minutes=P.ORDRE_VIE_MIN), "zone": P.RANGS[a["rang_zone"]],
-                          "divergence": a["divergence"], "W": a["W"]})
+    out["histo"] = bilan(tr, ajust, pd.Timestamp(maintenant).tz_convert("UTC") - pd.Timedelta(days=365))
+    if pos is not None or signal:
+        if pos is not None:
+            entree, stop, cible, risque = (float(pos[k]) for k in ("entree", "stop", "objectif", "risque"))
+            t_sig, fin = pos["t"], None
+        else:
+            b = intra["barres"]          # même prix d'entrée que le test : l'ouverture de l'heure qui suit la cassure
+            suite = b[(b.index.tz_localize("UTC") if b.index.tz is None else b.index) >= fin_h1]
+            entree = (float(suite["open"].iloc[0]) if len(suite) else px) + ECART_USD
+            risque = ST.K_STOP * float(x["atr"])
+            stop, cible, t_sig = entree - risque, entree + ST.TP_R * risque, fin_h1
+            fin = (fin_h1 + pd.Timedelta(hours=1)).tz_convert("Europe/Paris")
+        lots = compte["capital"] * compte.get("risque_pct", P.RISQUE_PCT) / 100 / (max(risque, px + ECART_USD - stop) * compte.get("once_par_lot", 100))
+        out.update(verdict=1, etat="en cours" if pos is not None else "attente", debloque=[],
+                   ordre={"sens": 1, "entree": sp(entree), "stop": sp(stop), "objectif": sp(cible), "risque": risque,
+                          "lots": int(lots * 100) / 100, "t_sig": t_sig.tz_convert("Europe/Paris"), "expire": fin,
+                          "r_latent": (px - entree) / risque if pos is not None else None})
     else:
-        out.update(verdict=0, note=None, etat=None, ordre=None,
-                   debloque=(["Limite du jour atteinte (2 trades ou −2 R) : reprise demain."] if limite else deb))
+        out.update(verdict=0, etat=None, ordre=None, debloque=deb)
     return out
 
 
 # ---------------------------------------------------------------------------
-# TECHNIQUE DU PLAN (structure par unité de temps, zones actives, momentum)
+# TECHNIQUE (structure par unité de temps, zones actives, momentum)
 # ---------------------------------------------------------------------------
 
 NOMS_UT = {"W": "Weekly", "D": "Daily", "H4": "4 heures", "H1": "1 heure", "M15": "15 min"}
@@ -446,7 +442,7 @@ def niveaux_graphique(dec, avec_structure=True):
     o, t = dec.get("ordre"), dec.get("tech") or {}
     nv = []
     if o:
-        nv += [(o["entree"], "Entrée", "ne"), (o["stop"], "Stop", "ns"), (o["tp1"], "TP1", "nt"), (o["tp2"], "TP2", "nt")]
+        nv += [(o["entree"], "Entrée", "ne"), (o["stop"], "Stop", "ns"), (o["objectif"], "Objectif", "nt")]
     if avec_structure:
         for l in t.get("lignes", []):
             if l["ut"] in ("H1", "H4"):
@@ -458,18 +454,18 @@ def niveaux_graphique(dec, avec_structure=True):
 
 
 def bloc_graphique(dec):
-    """Graphique M15 du plan sous la décision : zones dans le sens du plan, ordre et niveaux à casser."""
+    """Graphique M15 : zones, ordre et niveaux à casser."""
     t = (dec or {}).get("tech")
     if not t or t.get("erreur"):
         return ""
     zones = [z for z in t["zones"] if z["ut"] in ("H1", "H4", "M30")][:6]
     svg = svg_bougies(t["m15"].tail(110), t["ajust"], niveaux_graphique(dec), zones, w=1000, h=340,
-                      titre="Graphique 15 min avec les zones et les niveaux du plan")
+                      titre="Graphique 15 min avec les zones et les niveaux utiles")
     lig = "".join(f'<tr><td>{esc(l["nom"])}</td><td class="{ {1: "up", -1: "down"}.get(l["tend"], "flat") }">'
                   f'{FLECHE[l["tend"]]} {({1: "haussier", -1: "baissier", 0: "neutre"})[l["tend"]]}</td></tr>'
                   for l in t["lignes"])
     return (f'<section class="dz dz-ligne2" data-zone="dz-graph"><div class="dz-panneau dz-large">'
-            f'<div class="dz-tete"><span class="k">XAU/USD · 15 min · niveaux du plan</span>'
+            f'<div class="dz-tete"><span class="k">XAU/USD · 15 min · niveaux utiles</span>'
             f'<span class="dz-leg"><i class="ne"></i>Entrée <i class="ns"></i>Stop <i class="nt"></i>Objectifs '
             f'<i class="nl"></i>Sommets / creux H1-H4 <i class="zu"></i>Zone achat <i class="zd"></i>Zone vente</span></div>'
             f'<div class="dz-graph">{svg}</div></div>'
@@ -482,10 +478,10 @@ def bloc_graphique(dec):
 
 
 def bloc_technique(dec):
-    """Onglet Technique : uniquement ce que le plan utilise."""
+    """Onglet Technique : structure, zones et momentum (contexte, pas des signaux)."""
     t = (dec or {}).get("tech")
     if not t or t.get("erreur"):
-        return f'<section><h2>Technique du plan</h2><p class="pourquoi">Indisponible : {esc((t or {}).get("erreur", "pas de données"))}.</p></section>'
+        return f'<section><h2>Technique</h2><p class="pourquoi">Indisponible : {esc((t or {}).get("erreur", "pas de données"))}.</p></section>'
     mot = {1: "Haussière", -1: "Baissière", 0: "Neutre"}
     cl = {1: "up", -1: "down", 0: "flat"}
 
@@ -502,7 +498,7 @@ def bloc_technique(dec):
         f'<tr class="{"dz-plan" if z["plan"] else ""}"><td class="{cl[z["sens"]]}">{"Achat" if z["sens"] > 0 else "Vente"}</td>'
         f'<td>{esc(z["type"])} {esc(z["ut"])}</td><td class="num">{fr(z["bas"], 1)} – {fr(z["haut"], 1)}</td>'
         f'<td class="num">{fr(z["niveau"], 1)}</td><td class="num">{fr(z["dist"], 1, True)} $</td>'
-        f'<td>{P.depuis_horloge(z["cree"]).strftime("%d/%m %H:%M")}</td><td>{"dans le sens du plan" if z["plan"] else ""}</td></tr>'
+        f'<td>{P.depuis_horloge(z["cree"]).strftime("%d/%m %H:%M")}</td><td>{"dans le sens de la tendance" if z["plan"] else ""}</td></tr>'
         for z in t["zones"]) or '<tr><td colspan="7">Aucune zone intacte.</td></tr>'
     nv = niveaux_graphique(dec)
     g15 = svg_bougies(t["m15"], t["ajust"], nv, [z for z in t["zones"] if z["ut"] != "H4"][:8], w=1100, h=380,
@@ -512,28 +508,28 @@ def bloc_technique(dec):
     div = ("divergence haussière" if t["div_h"] else "divergence baissière" if t["div_b"] else "pas de divergence")
     return (f'<section class="dz-tech"><h2>Structure par unité de temps</h2>'
             f'<p class="pourquoi">Tendance = sens de la dernière cassure de structure (clôture au-delà du dernier sommet ou creux confirmé). '
-            f'Le plan trade seulement quand le Daily et le H4 vont dans le même sens et que le H1 ne les contredit pas. '
+            f'C\'est un contexte de lecture : la décision du terminal suit la tendance longue et la cassure de 20 h, pas ces flèches. '
             f'Les niveaux à casser sont les derniers sommets et creux confirmés.</p>'
             f'<div class="tbl"><table class="dz-tab"><thead><tr><th>Unité</th><th>Tendance</th><th>Dernière cassure</th>'
             f'<th>Dernier sommet</th><th>Écart</th><th>Dernier creux</th><th>Écart</th></tr></thead><tbody>{rows}</tbody></table></div></section>'
-            f'<section class="dz-tech"><h2>15 minutes : zones M30 / H1 et ordre</h2><div class="dz-graph">{g15}</div></section>'
+            f'<section class="dz-tech"><h2>15 minutes : zones M30 et H1</h2><div class="dz-graph">{g15}</div></section>'
             f'<section class="dz-tech"><h2>4 heures : zones H4</h2><div class="dz-graph">{g4}</div></section>'
             f'<section class="dz-tech"><h2>Zones OB et FVG encore intactes</h2>'
             f'<p class="pourquoi">Zones M30, H1 et H4 jamais revisitées, de moins de 5 jours, triées par distance au prix. '
-            f'Niveau de contact : le haut de l\'OB, ou le 50 % du FVG. En surbrillance : celles dans le sens du plan.</p>'
+            f'Niveau de contact : le haut de l\'OB, ou le 50 % du FVG. Ce sont des repères : entrer sur un FVG a perdu dans tous nos backtests.</p>'
             f'<div class="tbl"><table class="dz-tab"><thead><tr><th>Sens</th><th>Zone</th><th>Bas – haut</th><th>Contact</th>'
             f'<th>Distance</th><th>Formée le</th><th></th></tr></thead><tbody>{zrows}</tbody></table></div></section>'
             f'<section class="dz-tech"><h2>Momentum</h2><div class="dz-mom dz-mom-l">'
-            f'<div><span class="k">RSI 15 min</span><b>{fr(t["rsi15"], 0)}</b><small>au-delà de 70 / sous 30 : note abaissée</small></div>'
+            f'<div><span class="k">RSI 15 min</span><b>{fr(t["rsi15"], 0)}</b><small>extrême au-delà de 70 ou sous 30</small></div>'
             f'<div><span class="k">RSI 1 heure</span><b>{fr(t["rsi_h1"], 0)}</b><small>contexte</small></div>'
-            f'<div><span class="k">Divergence RSI 15 min</span><b>{div}</b><small>bonus de note A</small></div>'
+            f'<div><span class="k">Divergence RSI 15 min</span><b>{div}</b><small>contexte</small></div>'
             f'<div><span class="k">ATR 15 min / 1 h</span><b>{fr(t["atr15"], 1)} / {fr(t["atr_h1"], 1)} $</b><small>volatilité moyenne par bougie</small></div>'
             f'</div></section>')
 
 
 def resume_technique(dec, seance=None, opt=None):
     """Résumé de la technique, en haut de l'écran : verdict, phrase de synthèse, et quatre cartes
-    (tendance, niveaux qui comptent, momentum, amplitude). Même logique que le plan : Daily et H4 d'accord, H1 pas contre."""
+    (tendance, niveaux qui comptent, momentum, amplitude). Contexte de lecture, distinct de la décision."""
     t = (dec or {}).get("tech")
     if not t or t.get("erreur") or not t.get("lignes"):
         return ""
@@ -545,13 +541,13 @@ def resume_technique(dec, seance=None, opt=None):
     aligne = td["D"] != 0 and td["D"] == td["H4"]
     if aligne and td["H1"] != -td["D"]:
         sens, mot = td["D"], ("HAUSSIER" if td["D"] > 0 else "BAISSIER")
-        effet = f'le plan ne cherche que des {"achats" if sens > 0 else "ventes"}'
+        effet = f'structure {"haussière" if sens > 0 else "baissière"} du Daily au 1 heure'
     elif aligne:
         sens, mot = 0, "EN CORRECTION"
-        effet = f'fond {adj[td["D"]]}, mais le 1 heure va contre : le plan attend'
+        effet = f'fond {adj[td["D"]]}, mais le 1 heure va contre'
     else:
         sens, mot = 0, "PARTAGÉ"
-        effet = "le Daily et le 4 heures ne sont pas d'accord : le plan ne trade pas"
+        effet = "le Daily et le 4 heures ne sont pas d'accord"
 
     # niveaux qui comptent : le plus proche au-dessus et en dessous (sommets et creux à casser, puis zones)
     cand = []
@@ -619,117 +615,9 @@ def resume_technique(dec, seance=None, opt=None):
            f'<div class="rt-niv"><span>Bougie 1 heure moyenne</span><b>{fr(t.get("atr_h1"), 1)} $</b><small>ATR 1 heure</small></div>')
     c_vol = f'<div class="fd-comp"><div class="fd-comp-t"><span class="k">Amplitude</span></div>{amp}{att}</div>'
 
-    return (f'<section class="fd rt"><div class="fd-hero {cl[sens]}"><div class="fd-hero-g"><span class="k">Technique du plan</span>'
+    return (f'<section class="fd rt"><div class="fd-hero {cl[sens]}"><div class="fd-hero-g"><span class="k">Structure technique</span>'
             f'<b>{mot}</b><span class="fd-effet">{esc(effet)}</span></div><p class="fd-synth">{" ".join(ph)}</p></div>'
             f'<div class="fd-comps">{c_tend}{c_niv}{c_mom}{c_vol}</div></section>')
-
-
-# ---------------------------------------------------------------------------
-# AFFICHAGE
-# ---------------------------------------------------------------------------
-
-def bloc_html(dec):
-    if not dec:
-        return ""
-    if dec.get("erreur"):
-        return (f'<section class="dz" data-zone="decision"><div class="dz-carte dz-rien"><span class="k">Décision</span>'
-                f'<p>Moteur de décision indisponible : {esc(dec["erreur"])}.</p></div></section>')
-    v, o = dec["verdict"], dec.get("ordre")
-    cls = {1: "dz-achat", -1: "dz-vente", 0: "dz-rien"}[v]
-    # carte principale
-    if o:
-        sens_txt = "Achat" if v > 0 else "Vente"
-        if dec["etat"] == "attente":
-            sous = f"Ordre {sens_txt.lower()} limite à placer"
-            pourquoi = (f"Daily et H4 {'haussiers' if v > 0 else 'baissiers'}, prix revenu dans une zone {o['zone']}, "
-                        f"puis cassure M15 à {heure(o['t_sig'])} qui a laissé un FVG. {sens_txt} limite au 50 % de ce FVG.")
-            k1, v1 = "Ordre annulé si", f"pas exécuté avant {heure(o['expire'])}, ou si le prix atteint TP1 sans nous"
-        elif dec["etat"] == "tp1":
-            sous = "Position en cours · TP1 touché"
-            pourquoi = "TP1 atteint : la moitié est encaissée. Stop au point d'entrée, le reste vise la liquidité H1."
-            k1, v1 = "Stop", f"au point d'entrée, {fr(o['entree'])}"
-        else:
-            sous = "Position du plan en cours"
-            pourquoi = f"L'ordre du signal de {heure(o['t_sig'])} a été exécuté. On laisse travailler : pas de stop déplacé avant TP1."
-            k1, v1 = "Gestion", "à TP1 : fermer 50 %, stop au point d'entrée"
-        if dec["etat"] == "tp1":
-            k2, v2 = "Reste de la position", f"vise TP2 à {fr(o['tp2'])}"
-        else:
-            k2, v2 = "Invalidé si", f"clôture M15 {'sous' if v > 0 else 'au-dessus de'} {fr(o['stop'])}"
-        note = f'<span class="dz-note">Note {esc(dec["note"])}</span>'
-        bonus = []
-        if o["W"] == v:
-            bonus.append("Weekly aligné")
-        if o["zone"] == "H4":
-            bonus.append("zone H4")
-        if o["divergence"]:
-            bonus.append("divergence RSI")
-        setup = f"Zone {o['zone']} + cassure M15 + FVG" + (f" · {', '.join(bonus)}" if bonus else "")
-    else:
-        sous, note, setup = "Aucun ordre à placer", '<span class="dz-note">Pas de setup</span>', ""
-        ko = [f for f in dec["filtres"] if f[2] == "ko"]
-        bloquants = ko or [f for f in dec["filtres"] if f[2] == "wait"][:1]
-        if len(bloquants) > 1:
-            pourquoi = f"{len(bloquants)} filtres bloquent : " + " ; ".join(f"{f[0].lower()} ({f[1]})" for f in bloquants) + "."
-        elif bloquants:
-            pourquoi = f"Filtre « {bloquants[0][0]} » : {bloquants[0][1]}."
-        else:
-            pourquoi = "Tous les filtres sont verts, en attente du signal."
-        lst = dec.get("debloque") or []
-        if isinstance(lst, str):
-            lst = [lst]
-        k1, v1 = ("Ce qui débloque (tout est nécessaire)" if len(lst) > 1 else "Ce qui débloque"), lst or ["—"]
-        k2, v2 = "Aujourd'hui", f"{dec['nb_jour']} trade{'s' if dec['nb_jour'] > 1 else ''} sur {P.MAX_TRADES_JOUR}, {fr(dec['r_jour'], 1, True)} R"
-    carte = (f'<div class="dz-carte {cls}"><div class="dz-tete"><span class="k">Décision maintenant</span>'
-             f'<span class="dz-maj">bougie 15 min de {dec["maj"]:%H:%M} · prix {fr(dec["px"])}</span></div>'
-             f'<div class="dz-verdict"><b>{MOT_SENS[v]}</b><div>{note}<small>{esc(sous)}</small>'
-             f'{f"<small>{esc(setup)}</small>" if setup else ""}</div></div>'
-             f'<p class="dz-pourquoi">{esc(pourquoi)}</p>'
-             f'<div class="dz-kv"><div><span class="k">{esc(k1)}</span>'
-             + (f'<ol class="dz-deb">{"".join(f"<li>{esc(x)}</li>" for x in v1)}</ol>' if isinstance(v1, list) and len(v1) > 1
-                else f'<span>{esc(v1[0] if isinstance(v1, list) else v1)}</span>') + '</div>'
-             f'<div><span class="k">{esc(k2)}</span><span>{esc(v2)}</span></div></div></div>')
-    # filtres
-    ico = {"ok": "✓", "ko": "✗", "wait": "–"}
-    lib = {"ok": "validé", "ko": "bloque", "wait": "en attente"}
-    nb_ok = sum(1 for f in dec["filtres"] if f[2] == "ok")
-    lis = "".join(f'<li class="dz-{s}"><span class="dz-ic" aria-hidden="true">{ico[s]}</span><div><b>{k + 1}. {esc(t)} '
-                  f'<em>· {lib[s]}</em></b><small>{esc(txt)}</small></div></li>'
-                  for k, (t, txt, s) in enumerate(dec["filtres"]))
-    filtres = (f'<div class="dz-panneau"><div class="dz-tete"><span class="k">Filtres de ton plan</span>'
-               f'<span class="dz-compte {cls}">{nb_ok} / {len(dec["filtres"])}</span></div><ol class="dz-filtres">{lis}</ol></div>')
-    # ticket
-    if o:
-        lignes = [("Entrée", fr(o["entree"]), "brass"),
-                  ("Stop · sous l'OB" if v > 0 else "Stop · au-dessus de l'OB", f"{fr(o['stop'])}  ({fr(o['risque'])} $)", "down"),
-                  ("TP1 · 50 %", f"{fr(o['tp1'])}  (2 R)", "up"),
-                  ("TP2 · " + ("liquidité H1" if o["tp2_liq"] else "3 R"), fr(o["tp2"]), "up"),
-                  ("Taille", f'<span id="dz-lots" data-risque="{o["risque"]:.4f}">{fr(o["lots"])}</span> lot', ""),
-                  ("Risque", f'<span id="dz-risque" data-risque="{o["risque"]:.4f}">{o["lots"] * o["risque"] * 100:,.0f} $</span>', "")]
-        rows = "".join(f'<tr><td>{esc(k)}</td><td class="num {c}">{val}</td></tr>' for k, val, c in lignes)
-        texte = (f"{'ACHAT' if v > 0 else 'VENTE'} LIMITE XAU/USD {fr(o['entree'])} | SL {fr(o['stop'])} | "
-                 f"TP1 {fr(o['tp1'])} (50 %) | TP2 {fr(o['tp2'])}")
-        ticket = (f'<div class="dz-panneau"><div class="dz-tete"><span class="k">Ticket d\'ordre</span>'
-                  f'<span class="dz-type {cls}">{"ACHAT" if v > 0 else "VENTE"} {"LIMITE" if dec["etat"] == "attente" else "EN COURS"}</span></div>'
-                  f'<table class="dz-ticket">{rows}</table>'
-                  f'<p class="dz-dist" id="dz-dist" data-entree="{o["entree"]:.2f}" data-sens="{v}"></p>'
-                  f'<button type="button" class="dz-copier {cls}" data-texte="{esc(texte)}">Copier l\'ordre</button></div>')
-    else:
-        ticket = (f'<div class="dz-panneau"><div class="dz-tete"><span class="k">Ticket d\'ordre</span>'
-                  f'<span class="dz-type">EN ATTENTE</span></div><p class="dz-vide">Aucun ordre à placer.</p>'
-                  f'<p class="dz-pied">Le terminal surveille les niveaux et passe en ACHAT ou VENTE dès que les cinq '
-                  f'filtres sont verts. Règles : {P.RISQUE_PCT:g} % par trade, {P.MAX_TRADES_JOUR} trades par jour, '
-                  f'arrêt à {fr(P.PERTE_MAX_JOUR_R, 0)} R.</p></div>')
-    # journal du jour
-    jr = dec.get("journal") or []
-    if jr:
-        items = "".join(f'<li><span class="num">{heure(s["t_sig"])}</span> {MOT_SENS[s["sens"]].lower()} {fr(s["entree"])} · '
-                        f'{esc(s["issue"])}{" · " + fr(s["R"], 1, True) + " R" if s["R"] is not None and s["etat"] == "fini" else ""}</li>'
-                        for s in jr)
-        journal = f'<div class="dz-journal"><span class="k">Signaux du plan aujourd\'hui</span><ul>{items}</ul></div>'
-    else:
-        journal = ""
-    return f'<section class="dz" data-zone="decision" aria-label="Décision">{carte}{filtres}{ticket}{journal}</section>'
 
 
 CSS = """
@@ -741,7 +629,7 @@ CSS = """
 .rt-niv span{font-size:12.5px;color:var(--mute)} .rt-niv b{font:700 16px var(--mono);text-align:right}
 .rt-niv small{grid-column:1/-1}
 
-/* Décision (moteur du plan) */
+/* Décision */
 .dz{display:flex;flex-wrap:wrap;gap:10px;padding:10px 14px 0}
 .dz .k{color:var(--mute)}
 .dz-carte,.dz-panneau{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:14px 16px;min-width:0}

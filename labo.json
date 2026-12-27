@@ -1,5 +1,5 @@
 {
-  "maj": "2026-11-09",
+  "maj": "2026-12-27",
   "criteres": [
     "Positive sur 2019-2024 (période de choix)",
     "Positive sur 2025-2026 (période de vérification, jamais vue pendant le choix)",
@@ -9,16 +9,37 @@
   ],
   "strategies": [
     {
-      "nom": "Ton plan (v1)",
+      "nom": "Achat dans la tendance",
+      "actif": "XAU/USD",
+      "regles": "Achat seulement. Régime haussier ou transition, or au-dessus de sa moyenne 200 jours, moyenne 50 en 4 h qui monte ; entrée après une clôture 1 h au-dessus du plus haut de 20 h ; stop 2 ATR, objectif 2 R, 48 bougies 1 h au plus.",
+      "statut": "à l'étude",
+      "en_direct": true,
+      "periodes": {},
+      "note": ""
+    },
+    {
+      "nom": "Ancien plan (FVG)",
       "actif": "XAU/USD",
       "regles": "Structure D + H4, H1 sans contradiction ; zone OB / FVG / S-R M30-H4 ; cassure M15 + FVG ; ordre limite au 50 % du FVG ; stop sous l'OB ; 50 % à 2 R puis liquidité H1.",
       "statut": "rejetée",
-      "en_direct": true,
+      "en_direct": false,
       "periodes": {
-        "2019-2024": {"trades": 178, "reussite": 27, "r_moyen": -0.21, "total": -39.1, "pf": 0.70},
-        "2025-2026": {"trades": 80, "reussite": 25, "r_moyen": -0.23, "total": -18.3, "pf": 0.69}
+        "2019-2024": {
+          "trades": 178,
+          "reussite": 27,
+          "r_moyen": -0.21,
+          "total": -39.1,
+          "pf": 0.7
+        },
+        "2025-2026": {
+          "trades": 80,
+          "reussite": 25,
+          "r_moyen": -0.23,
+          "total": -18.3,
+          "pf": 0.69
+        }
       },
-      "note": "Perd sur les deux périodes. Pire série : 16 pertes d'affilée. Les signaux du terminal en direct viennent de cette version : démo uniquement."
+      "note": "Perd sur les deux périodes. Pire série : 16 pertes d'affilée. Retirée de la décision le 27/12/2026."
     },
     {
       "nom": "Plan révisé · ordre au 50 % du FVG",
@@ -27,8 +48,20 @@
       "statut": "à l'étude",
       "en_direct": false,
       "periodes": {
-        "2019-2024": {"trades": 554, "reussite": 45, "r_moyen": -0.11, "total": -59.8, "pf": 0.80},
-        "2025-2026": {"trades": 197, "reussite": 52, "r_moyen": 0.02, "total": 3.1, "pf": 1.03}
+        "2019-2024": {
+          "trades": 554,
+          "reussite": 45,
+          "r_moyen": -0.11,
+          "total": -59.8,
+          "pf": 0.8
+        },
+        "2025-2026": {
+          "trades": 197,
+          "reussite": 52,
+          "r_moyen": 0.02,
+          "total": 3.1,
+          "pf": 1.03
+        }
       },
       "note": "Pertes divisées par deux par rapport à la v1, mais toujours négative sur 2019-2024."
     },
@@ -39,8 +72,20 @@
       "statut": "à l'étude",
       "en_direct": false,
       "periodes": {
-        "2019-2024": {"trades": 1052, "reussite": 46, "r_moyen": -0.07, "total": -74.9, "pf": 0.86},
-        "2025-2026": {"trades": 341, "reussite": 49, "r_moyen": 0.03, "total": 8.6, "pf": 1.05}
+        "2019-2024": {
+          "trades": 1052,
+          "reussite": 46,
+          "r_moyen": -0.07,
+          "total": -74.9,
+          "pf": 0.86
+        },
+        "2025-2026": {
+          "trades": 341,
+          "reussite": 49,
+          "r_moyen": 0.03,
+          "total": 8.6,
+          "pf": 1.05
+        }
       },
       "note": "Meilleur gain moyen des versions révisées, mais pas d'avantage net sur 2019-2024."
     },
@@ -51,8 +96,21 @@
       "statut": "à l'étude",
       "en_direct": false,
       "periodes": {
-        "2019-2024": {"trades": 1380, "reussite": null, "r_moyen": 0.012, "total": 17.0, "pf": null, "source": "ses chiffres"},
-        "2025-2026": {"trades": 521, "reussite": 50, "r_moyen": 0.024, "total": 12.3, "pf": 1.09}
+        "2019-2024": {
+          "trades": 1380,
+          "reussite": null,
+          "r_moyen": 0.012,
+          "total": 17.0,
+          "pf": null,
+          "source": "ses chiffres"
+        },
+        "2025-2026": {
+          "trades": 521,
+          "reussite": 50,
+          "r_moyen": 0.024,
+          "total": 12.3,
+          "pf": 1.09
+        }
       },
       "note": "Seule piste positive et honnête sur l'or, mais très mince : +6,7 R seulement avec des coûts doublés, et tout le gain vient des achats. 2019-2024 : ses propres chiffres, pas encore revérifiés."
     },
@@ -63,7 +121,13 @@
       "statut": "rejetée",
       "en_direct": false,
       "periodes": {
-        "2025-2026": {"trades": 568, "reussite": 50, "r_moyen": -0.04, "total": -22.9, "pf": 0.89}
+        "2025-2026": {
+          "trades": 568,
+          "reussite": 50,
+          "r_moyen": -0.04,
+          "total": -22.9,
+          "pf": 0.89
+        }
       },
       "note": "Ses bons chiffres ne se reproduisent pas en version honnête (réglages exacts inconnus sans ses fichiers .pine)."
     },
@@ -74,7 +138,13 @@
       "statut": "rejetée",
       "en_direct": false,
       "periodes": {
-        "2025-2026": {"trades": 780, "reussite": 41, "r_moyen": -0.03, "total": -26.4, "pf": 0.93}
+        "2025-2026": {
+          "trades": 780,
+          "reussite": 41,
+          "r_moyen": -0.03,
+          "total": -26.4,
+          "pf": 0.93
+        }
       },
       "note": "Usure nette depuis 2019 dans ses propres chiffres, négative en version honnête."
     }

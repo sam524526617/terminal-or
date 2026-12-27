@@ -279,15 +279,6 @@ REGLE = {  # (régime, sens) -> (niveau, explication) ; chiffres 2022-2026 : cas
 }
 NIV_CL = {"ok": "gf-ok", "prudence": "gf-mi", "eviter": "gf-no"}
 CASE = {"ok": ("oui", "gf-ok"), "prudence": ("prudence", "gf-mi"), "eviter": ("à éviter", "gf-no")}
-MOT_BADGE = {("hausse", -1): "vente contre la tendance", ("baisse", 1): "achat contre la tendance", ("baisse", -1): "vente seulement sur cassure",
-             ("range", 1): "pas de tendance", ("range", -1): "vente en range", ("transition", -1): "vente en transition"}
-
-
-def feu(R, sens):
-    """(niveau, explication) du garde-fou pour un achat (sens=1) ou une vente (−1). None sans régime."""
-    if not R or not sens:
-        return None
-    return REGLE.get((R["regime"], 1 if sens > 0 else -1))
 
 
 def _pourquoi(R):
@@ -297,8 +288,9 @@ def _pourquoi(R):
             f'({fr(R["sma50"], 0)} $) · volatilité {R["vol_lib"]}.')
 
 
-def garde_fou(R, compact=False):
-    """Panneau du garde-fou. compact=True : les deux feux seulement (vue d'ensemble)."""
+def garde_fou(R, compact=False, dz=None):
+    """Panneau du garde-fou. compact=True : les deux feux seulement (vue d'ensemble).
+    dz : la décision ; un régime favorable ne suffit pas si l'or est sous sa moyenne 200 jours."""
     if not R:
         return ""
     reg = R["regime"]
@@ -306,6 +298,13 @@ def garde_fou(R, compact=False):
     for sens, verbe in ((1, "ACHETER"), (-1, "VENDRE")):
         niv, txt = REGLE[(reg, sens)]
         lib = NIV_LIB[niv]
+        if sens > 0 and dz and not dz.get("erreur") and niv == "ok" and not dz.get("contexte_ok"):
+            niv, lib = "prudence", "PAS ENCORE · la tendance n'est pas complète"
+            txt = "Le régime est favorable aux achats, mais une autre condition manque (moyenne 200 jours ou pente 4 h). Voir la décision."
+        elif sens > 0 and niv == "prudence":
+            txt += " La stratégie du terminal n'achète pas dans ce régime."
+        elif sens < 0 and niv == "prudence":
+            txt += " La stratégie du terminal ne vend jamais."
         feux += (f'<div class="gf-feu {NIV_CL[niv]}"><span>Si tu veux {verbe}</span><b>{esc(lib)}</b>'
                  f'<p>{esc(txt)}</p></div>')
     pill = (f'<span class="gf-pill">Régime de l\'or : <b>{esc(R["lib"])}</b> · depuis le {esc(R["depuis"])}</span>')
@@ -334,17 +333,6 @@ def garde_fou(R, compact=False):
             'La consigne « risque divisé par deux » est une prudence, pas un résultat testé. '
             'Mesure du passé récent (2022-2026), pas une promesse. Détail : backtest/garde_fou_2022_resultats.md.</p></div>')
 
-
-def badge(R, sens):
-    """Rappel court pour le panneau Décision quand le plan a un sens."""
-    f_ = feu(R, sens)
-    if not f_ or f_[0] == "ok":
-        return ""
-    niv, _txt = f_
-    mot = MOT_BADGE.get((R["regime"], 1 if sens > 0 else -1), "hors tendance")
-    conseil = "à éviter" if niv == "eviter" else "risque ÷ 2"
-    return (f'<a class="gf-badge {NIV_CL[niv]}" href="#analyse" data-aller="tendance" title="{esc(_txt)}">'
-            f'⚠ Garde-fou : {esc(mot)}, {conseil}</a>')
 
 CSS = """
 /* garde-fou de régime */

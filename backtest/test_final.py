@@ -22,18 +22,11 @@ sys.path.insert(1, str(ICI.parent))
 import strategie as S  # noqa: E402
 from plan import FOMC  # noqa: E402
 
-FRAIS_NUIT = 0.06 / 365
+net = S.net
 
 
 def f(v, d=2, s=True):
     return "—" if v is None or not np.isfinite(v) else (f"{v:+.{d}f}" if s else f"{v:.{d}f}").replace(".", ",").replace("-", "−")
-
-
-def net(tr):
-    tr = tr.copy()
-    # la nuit du mercredi compte triple chez la plupart des courtiers : la moyenne par nuit cotée est donc 7/5
-    tr["R"] = tr["R"] - tr["nuits"] * 7 / 5 * FRAIS_NUIT * tr["entree"] / tr["risque"]
-    return tr
 
 
 def creux(r):
@@ -67,7 +60,7 @@ def main():
     dep = T >= pd.Timestamp("2022-01-01", tz="UTC")
     sig = X["signal"] & dep
     P = [("2022", "2022", "2023"), ("2023", "2023", "2024"), ("2024", "2024", "2025"), ("2025", "2025", "2026"), ("2026", "2026", "2027"),
-         ("**2022-2026**", "2022", "2027")]
+         ("Avant : 2022-2024", "2022", "2025"), ("Récent : 2025-2026", "2025", "2027"), ("**2022-2026**", "2022", "2027")]
     ts = lambda y: pd.Timestamp(f"{y}-01-01", tz="UTC")
     fin = T[-1]
 

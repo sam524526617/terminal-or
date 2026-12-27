@@ -45,11 +45,11 @@ ETAPES = [
      "Après la publication, le bandeau défilant résume le chiffre et la réaction de l'or."),
     ("Que dit le fondamental ?", "fondamental", "FA",
      "Le gros mot en haut de l'écran Fondamental : HAUSSIER, BAISSIER ou NEUTRE. Il résume les taux réels, le dollar et les taux 2 ans.",
-     "S'il est baissier, n'achète pas ; s'il est haussier, ne vends pas. Neutre : il ne bloque rien, c'est la technique qui décide. "
+     "C'est du contexte pour comprendre le marché : testé comme filtre d'entrée, il n'a jamais amélioré les résultats. "
      "La rubrique « Pourquoi l'or bouge » explique les derniers jours en clair."),
     ("Que dit la technique ?", "resume", "RES",
      "Le résumé technique : un verdict (HAUSSIER, BAISSIER, EN CORRECTION, PARTAGÉ) et quatre flèches, du Daily au 15 minutes.",
-     "Le plan ne trade que si le Daily et le 4 heures vont dans le même sens et que le 1 heure ne les contredit pas. "
+     "Ces flèches aident à lire le marché ; la décision, elle, suit la tendance longue et la cassure du plus haut de 20 heures. "
      "« En correction » ou « partagé » veut dire : attendre. La phrase de synthèse donne le prix exact qui changerait la situation."),
     ("Où sont les niveaux ?", "accueil", "GO",
      "Le panneau « Niveaux en direct » de la Vue d'ensemble : zones d'achat (vert) et de vente (rouge), sommets et creux à casser, "
@@ -65,10 +65,10 @@ ETAPES = [
      "Les cartes Fonds, Banques et Particuliers, et la jauge de risque (RISK).",
      "C'est du contexte, pas un signal d'entrée. Un extrême compte : des fonds très exposés ou une foule très acheteuse rendent "
      "un retournement plus probable. Le rapport COT ne sort qu'une fois par semaine."),
-    ("Que dit le plan ?", "accueil", "GO",
-     "Le panneau « Décision du plan » : RIEN, ACHAT ou VENTE, la liste des filtres, et « ce qui débloque ».",
-     "RIEN est la réponse normale la plupart du temps. Les signaux sont marqués DÉMO parce que le plan perd au backtest : "
-     "sers-t'en pour apprendre à lire, pas pour trader en réel."),
+    ("Que dit la décision ?", "accueil", "GO",
+     "Le panneau « Décision » : ACHAT, ATTENDRE ou RIEN, les cinq conditions, et « ce qui débloque ».",
+     "RIEN est la réponse normale la plupart du temps : environ 5 achats par mois en moyenne, beaucoup moins quand l'or baisse. Un peu plus d'un trade "
+     "sur deux perd : c'est prévu, le gain vient des objectifs à 2 fois le risque."),
     ("Avant d'entrer", "suivi", "JRN",
      "Le calculateur (touche C, ou CALC dans la barre de commande) : entrée, stop, objectif, taille de position.",
      "Risque 1 % du compte au maximum, stop placé avant d'entrer, objectif d'au moins 2 fois le risque. Note le trade dans le "
@@ -99,7 +99,7 @@ LEXIQUE = [
 
 # (indicateur, ce que c'est, sens pour l'or quand il monte : -1 baisse, +1 hausse, 0 selon le cas, pourquoi, où le voir : rubrique, code)
 FONDA = [
-    ("Les trois moteurs du plan", [
+    ("Les trois moteurs macro", [
         ("Taux réel 10 ans", "Ce que rapporte une obligation américaine à 10 ans une fois l'inflation retirée.", -1,
          "L'or ne rapporte rien. Plus le taux réel est haut, plus garder de l'or coûte cher par rapport à un placement sûr. C'est le moteur numéro un.", "fondamental", "FA"),
         ("Dollar (indice DXY)", "La valeur du dollar face aux grandes monnaies (euro, yen, livre…).", -1,
@@ -232,7 +232,7 @@ AUTRES = [
          "Sa hausse montre une préférence pour les actifs défensifs. Les actions minières (GDX) qui montent moins que l'or pendant une hausse rendent cette hausse moins solide.",
          "data", "DATA", 'Quand il monte : <em class="flat">les investisseurs se protègent</em>'),
         ("Corrélations", "À quel point l'or bouge avec (ou contre) un autre marché sur 60 jours, de −1 à +1.", 0,
-         "Près de −1 avec le dollar : le lien habituel fonctionne. Proche de 0 : l'or vit sa vie (banques centrales, géopolitique) et les moteurs du plan expliquent moins bien ses mouvements. "
+         "Près de −1 avec le dollar : le lien habituel fonctionne. Proche de 0 : l'or vit sa vie (banques centrales, géopolitique) et les trois moteurs expliquent moins bien ses mouvements. "
          "Un lien peut casser du jour au lendemain.", "fondamental", "FA", 'À lire : <em class="flat">le lien habituel tient-il ?</em>'),
     ]),
 ]
@@ -256,7 +256,7 @@ def guide_fonda():
             'l\'or monte. Une bonne nouvelle pour l\'économie américaine est donc souvent une mauvaise nouvelle pour l\'or.</p>'
             '<div class="en-regles"><div><b>Le marché réagit à la surprise.</b> Ce qui compte n\'est pas le chiffre, mais l\'écart avec ce qui était prévu. '
             'Un bon chiffre déjà attendu ne fait rien bouger.</div>'
-            '<div><b>Le plan ne compte que trois moteurs.</b> Taux réel, dollar et taux 2 ans : il en faut deux sur trois du même côté pour que le '
+            '<div><b>Trois moteurs mènent l\'or.</b> Taux réel, dollar et taux 2 ans : il en faut deux sur trois du même côté pour que le '
             'fondamental penche. Le reste sert à comprendre, pas à décider.</div>'
             '<div><b>Le lien n\'est pas permanent.</b> Certaines semaines, l\'or ignore les taux et le dollar (achats des banques centrales, '
             'géopolitique). La rubrique « Pourquoi l\'or bouge » dit si le lien fonctionne en ce moment.</div></div>'
