@@ -1,17 +1,20 @@
 # -*- coding: utf-8 -*-
 """
-STRATÉGIE DU TERMINAL : achat dans la tendance (règles figées le 27/12/2026)
-============================================================================
-Le terminal en direct ET le test final (backtest/test_final.py) utilisent ce même fichier : ce qui est affiché est
-exactement ce qui a été mesuré.
+STRATÉGIE DU TERMINAL : acheter et vendre quand le fondamental ET la technique vont dans le même sens
+=====================================================================================================
+Le terminal en direct ET les tests (backtest/test_final.py, test_ventes.py, test_deux_sens.py) utilisent ce même
+fichier : ce qui est affiché est exactement ce qui a été mesuré. Règles du 30/12/2026.
 
-Achat seulement, si les trois conditions sont vraies (séance précédente, ou dernière bougie H4 terminée) :
-  1. régime du détecteur : tendance haussière ou transition ;
-  2. clôture au-dessus de la moyenne 200 jours ;
-  3. moyenne 50 en H4 qui monte.
-Entrée : au marché, à l'heure suivant une clôture 1 h au-dessus du plus haut des 20 heures précédentes.
-Stop : 2 ATR(14) en 1 h sous l'entrée. Objectif : 2 R. Sortie au plus tard 48 bougies 1 h après l'entrée.
-Une seule position à la fois. Pas d'entrée à ±30 min d'une annonce forte (règle de prudence du terminal).
+ACHAT, si tout est vrai (séance précédente, ou dernière bougie H4 terminée) :
+  1. régime : tendance haussière ou transition ;       2. clôture au-dessus de la moyenne 200 jours ;
+  3. moyenne 50 en H4 qui monte ;                      4. score fondamental positif.
+  Entrée au marché après une clôture 1 h au-dessus du plus haut des 20 heures précédentes.
+VENTE, en miroir :
+  1. régime : tendance baissière (pas la transition, où les ventes ont perdu) ;  2. clôture sous la moyenne 200 jours ;
+  3. moyenne 50 en H4 qui baisse ;                     4. score fondamental négatif.
+  Entrée au marché après une clôture 1 h sous le plus bas des 20 heures précédentes.
+Stop : 2 ATR(14) en 1 h. Objectif : 2 R. Sortie au plus tard 48 bougies 1 h après l'entrée.
+Pas d'entrée à ±30 min d'une annonce forte (règle de prudence du terminal).
 """
 import numpy as np
 import pandas as pd
@@ -20,6 +23,7 @@ import regime as RG
 
 N_CASSURE, K_STOP, TP_R, MAX_H = 20, 2.0, 2.0, 48
 NY = "America/New_York"
+FRAIS_NUIT_VENTE = 0.02 / 365      # d'une vente : 2 % par an (prudent : selon le courtier, petit coût ou petit gain)
 FRAIS_NUIT = 0.06 / 365      # financement d'un achat gardé la nuit : 6 % par an du montant de la position
 
 
@@ -40,8 +44,23 @@ def journalier(h1):
     return pd.DataFrame({"open": g["open"].first(), "high": g["high"].max(), "low": g["low"].min(), "close": g["close"].last()})
 
 
-def preparer(h1):
+def score_connu(T, serie):
+    """Dernier score fondamental vraiment connu pendant chaque bougie : deux séances de retard, car les taux de la FRED
+    sont publiés le lendemain. NaN si aucun score, ou s'il date de plus de 10 jours."""
+    if serie is None or not len(serie):
+        return np.full(len(T), np.nan)
+    c = serie.dropna().sort_index()
+    lim = (seance(T) - pd.Timedelta(days=1)).to_numpy()
+    pos = np.searchsorted(c.index.to_numpy(), lim, side="left") - 1
+    k = np.maximum(pos, 0)
+    ok = (pos >= 0) & (lim - c.index.to_numpy()[k] <= np.timedelta64(10, "D"))
+    return np.where(ok, c.to_numpy(float)[k], np.nan)
+
+
+def preparer(h1, score=None):
     """h1 : bougies 1 h TERMINÉES (open, high, low, close), index = début de bougie, avec fuseau.
+    score : score fondamental quotidien (recherche.py). Colonnes contexte / signal : achats sur la technique seule ;
+    contexte_a / signal_a et contexte_v / signal_v : la stratégie complète, achats et ventes.
     Renvoie les conditions connues à la clôture de chaque bougie."""
     h1 = h1.dropna(subset=["open", "high", "low", "close"])
     T, cle = h1.index, seance(h1.index)
@@ -63,6 +82,12 @@ def preparer(h1):
     X["ok_h4"] = X["pente_h4"] > 0
     X["contexte"] = X["ok_regime"] & X["ok_200"] & X["ok_h4"]
     X["signal"] = X["contexte"] & (X["close"] > X["plafond"])
+    X["plancher"] = h1["low"].rolling(N_CASSURE).min().shift(1).to_numpy()
+    X["score"] = score_connu(T, score)
+    X["contexte_a"] = X["contexte"] & (X["score"] > 0)
+    X["contexte_v"] = (X["regime"] == "baisse") & (X["clot_veille"] < X["s200"]) & (X["pente_h4"] < 0) & (X["score"] < 0)
+    X["signal_a"] = X["contexte_a"] & (X["close"] > X["plafond"])
+    X["signal_v"] = X["contexte_v"] & (X["close"] < X["plancher"])
     return X
 
 
@@ -111,3 +136,27 @@ def net(tr):
     tr = tr.copy()
     tr["R"] = tr["R"] - tr["nuits"] * 7 / 5 * FRAIS_NUIT * tr["entree"] / tr["risque"]
     return tr
+
+
+def miroir(df):
+    """Prix retournés : vendre l'or revient à acheter « −or »."""
+    return pd.DataFrame({"open": -df["open"], "high": -df["low"], "low": -df["high"], "close": -df["close"]})
+
+
+def simuler_ventes(X, bid, ask, signal, bloque=None, **k):
+    """Les mêmes règles en miroir : vente au BID, rachat à l'ASK, frais de nuit compris. Prix rendus à l'endroit."""
+    tr = simuler(X, miroir(ask), miroir(bid), signal=signal, bloque=bloque, **k)
+    if not len(tr):
+        return tr
+    tr["R"] -= tr["nuits"] * 7 / 5 * FRAIS_NUIT_VENTE * tr["entree"].abs() / tr["risque"]
+    tr[["entree", "stop", "objectif"]] *= -1
+    return tr
+
+
+def rejouer(X, bid, ask, bloque=None, depuis=None):
+    """La stratégie complète, achats et ventes, frais compris. Colonne sens : 1 achat, −1 vente."""
+    dep = pd.Series(True if depuis is None else X.index >= depuis, index=X.index)
+    A = net(simuler(X, bid, ask, signal=X["signal_a"] & dep, bloque=bloque))
+    V = simuler_ventes(X, bid, ask, X["signal_v"] & dep, bloque=bloque)
+    morceaux = [d.assign(sens=s) for d, s in ((A, 1), (V, -1)) if len(d)]
+    return pd.concat(morceaux).sort_values("t", ignore_index=True) if morceaux else pd.DataFrame()

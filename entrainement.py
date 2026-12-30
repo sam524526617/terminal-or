@@ -45,11 +45,11 @@ ETAPES = [
      "Après la publication, le bandeau défilant résume le chiffre et la réaction de l'or."),
     ("Que dit le fondamental ?", "fondamental", "FA",
      "Le gros mot en haut de l'écran Fondamental : HAUSSIER, BAISSIER ou NEUTRE. Il résume les taux réels, le dollar et les taux 2 ans.",
-     "C'est du contexte pour comprendre le marché : testé comme filtre d'entrée, il n'a jamais amélioré les résultats. "
+     "Le terminal n'achète que si le score fondamental est positif, et ne vend que s'il est négatif. "
      "La rubrique « Pourquoi l'or bouge » explique les derniers jours en clair."),
     ("Que dit la technique ?", "resume", "RES",
      "Le résumé technique : un verdict (HAUSSIER, BAISSIER, EN CORRECTION, PARTAGÉ) et quatre flèches, du Daily au 15 minutes.",
-     "Ces flèches aident à lire le marché ; la décision, elle, suit la tendance longue et la cassure du plus haut de 20 heures. "
+     "Ces flèches aident à lire le marché ; la décision, elle, suit le fondamental, la tendance longue et la cassure sur 20 heures. "
      "« En correction » ou « partagé » veut dire : attendre. La phrase de synthèse donne le prix exact qui changerait la situation."),
     ("Où sont les niveaux ?", "accueil", "GO",
      "Le panneau « Niveaux en direct » de la Vue d'ensemble : zones d'achat (vert) et de vente (rouge), sommets et creux à casser, "
@@ -66,8 +66,8 @@ ETAPES = [
      "C'est du contexte, pas un signal d'entrée. Un extrême compte : des fonds très exposés ou une foule très acheteuse rendent "
      "un retournement plus probable. Le rapport COT ne sort qu'une fois par semaine."),
     ("Que dit la décision ?", "accueil", "GO",
-     "Le panneau « Décision » : ACHAT, ATTENDRE ou RIEN, les cinq conditions, et « ce qui débloque ».",
-     "RIEN est la réponse normale la plupart du temps : environ 5 achats par mois en moyenne, beaucoup moins quand l'or baisse. Un peu plus d'un trade "
+     "Le panneau « Décision » : ACHAT, VENTE, ATTENDRE ou RIEN, les six conditions, et « ce qui débloque ».",
+     "RIEN est la réponse normale la plupart du temps : environ 4 trades par mois en moyenne, achats et ventes. Un peu plus d'un trade "
      "sur deux perd : c'est prévu, le gain vient des objectifs à 2 fois le risque."),
     ("Avant d'entrer", "suivi", "JRN",
      "Le calculateur (touche C, ou CALC dans la barre de commande) : entrée, stop, objectif, taille de position.",

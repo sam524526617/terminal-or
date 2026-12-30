@@ -22,20 +22,9 @@ import strategie as S  # noqa: E402
 from plan import FOMC  # noqa: E402
 from test_final import creux, f, serie  # noqa: E402
 
-FRAIS_VENTE = 0.02 / 365
-
-
-def miroir(df):
-    """Prix retournés : vendre l'or revient à acheter « −or »."""
-    return pd.DataFrame({"open": -df["open"], "high": -df["low"], "low": -df["high"], "close": -df["close"]})
-
-
 def vendre(X, bid, ask, sig, bloque, **k):
-    tr = S.simuler(X, miroir(ask), miroir(bid), signal=sig, bloque=bloque, **k)
-    if not len(tr):
-        return tr
-    tr["R"] -= tr["nuits"] * 7 / 5 * FRAIS_VENTE * tr["entree"].abs() / tr["risque"]
-    return tr[tr["issue"] != "en cours"]
+    tr = S.simuler_ventes(X, bid, ask, sig, bloque, **k)
+    return tr[tr["issue"] != "en cours"] if len(tr) else tr
 
 
 def main():

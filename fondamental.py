@@ -4,7 +4,7 @@ ONGLET FONDAMENTAL : la lecture macro d'un desk or, le contexte de la décision
 ================================================================================
 
 Ordre de lecture, du plus décisif au plus contextuel :
-  1. Contexte macro   : le bloc Fed / dollar / taux réels (n'entre pas dans la décision),
+  1. Contexte macro   : le bloc Fed / dollar / taux réels (la décision utilise le score plus large de recherche.py),
                         avec ses trois composantes, leurs seuils et ce qui le ferait basculer.
   2. Ce qui fait bouger l'or en ce moment : régression glissante de l'or sur les taux réels et le dollar
                         (sensibilités, part expliquée, mouvement attendu contre mouvement réel). Quand la macro
@@ -330,7 +330,7 @@ def bloc_html(F, ia_html=""):
          f'<b>{mot}</b><span class="fd-effet">pour l\'or sur 5 jours</span></div>'
          f'<p class="fd-synth">{esc(F["synthese"])}</p></div>'
          f'<p class="pourquoi">Taux réels, dollar et taux 2 ans, comptés comme <b>un</b> seul signal parce qu\'ils bougent ensemble. '
-         f'Ce contexte aide à comprendre ; il n\'entre pas dans la décision, car il n\'a jamais amélioré les tests. Il faut deux composantes sur trois du même côté pour qu\'il penche. '
+         f'Ce contexte aide à comprendre le court terme ; la décision, elle, utilise le score fondamental plus large. Il faut deux composantes sur trois du même côté pour qu\'il penche. '
          f'{esc(fl["bascule"])}</p><div class="fd-comps">{comps}</div></section>']
 
     rg = F.get("regime")

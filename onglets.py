@@ -235,17 +235,18 @@ def bloc_actus(news, fed_off, baro, mots, now):
 
 def regles_plan(compte):
     return [
-        ("Sens", "Achat seulement. Les ventes ont perdu dans 3 régimes sur 4 depuis 2022."),
-        ("Régime", "Tendance haussière ou transition (détecteur de régime, séance précédente)."),
-        ("Tendance longue", "Clôture de la veille au-dessus de la moyenne 200 jours."),
-        ("Pente 4 h", "La moyenne 50 en 4 heures monte."),
+        ("Sens", "Achat quand le fondamental et la technique sont en hausse, vente quand les deux sont en baisse. Sinon, rien."),
+        ("Régime", "Achat : tendance haussière ou transition. Vente : tendance baissière seulement (en transition, les ventes ont perdu). Séance précédente."),
+        ("Tendance longue", "Clôture de la veille au-dessus de la moyenne 200 jours pour un achat, en dessous pour une vente."),
+        ("Pente 4 h", "La moyenne 50 en 4 heures monte pour un achat, baisse pour une vente."),
+        ("Fondamental", "Score fondamental positif pour un achat, négatif pour une vente. Il est calculé sur les taux, le dollar, l'inflation anticipée, le risque… avec deux séances de retard, comme dans le test ; il peut donc différer un peu du score de l'écran Fondamental."),
         ("Annonces", f"Aucune entrée {P.NEWS_MIN} min avant et après une annonce américaine à fort impact."),
-        ("Entrée", "Au marché, juste après une clôture 1 heure au-dessus du plus haut des 20 heures précédentes. Une heure plus tard, c'est trop tard."),
-        ("Stop", "2 ATR (1 heure) sous l'entrée. On ne le déplace pas."),
+        ("Entrée", "Au marché, juste après une clôture 1 heure au-dessus du plus haut des 20 heures précédentes (sous le plus bas pour une vente). Une heure plus tard, c'est trop tard."),
+        ("Stop", "2 ATR (1 heure) sous l'entrée, au-dessus pour une vente. On ne le déplace pas."),
         ("Objectif", "2 fois le risque (2 R)."),
         ("Durée", "Sortie au plus tard 48 bougies d'une heure après l'entrée, soit environ deux séances."),
         ("Risque", f"{fr(compte.get('risque_pct', P.RISQUE_PCT), 1)} % du compte par trade, une position à la fois, arrêt de la journée à {fr(P.PERTE_MAX_JOUR_R, 0)} R. "
-                   "Au test, 11 pertes de suite sont arrivées : à 1 % par trade, c'est environ −11 %."),
+                   "Au test, 8 pertes de suite et un creux de 11,4 R sont arrivés : à 1 % par trade, c'est environ −11 %."),
     ]
 
 
@@ -267,7 +268,7 @@ def bloc_suivi(histo, compte, methode=""):
     h = []
     regles = "".join(f'<div><dt>{esc(k)}</dt><dd>{esc(v)}</dd></div>' for k, v in regles_plan(compte))
     h.append(f'<section><h2>La stratégie du terminal</h2><p class="pourquoi">Les règles exactes appliquées par la décision en haut de page, '
-             f'par le rejeu ci-dessous et par le backtest. Elles sont figées depuis le 27/12/2026 : on ne les retouche pas après quelques pertes.</p><dl class="on-regles">{regles}</dl></section>')
+             f'par le rejeu ci-dessous et par le backtest. Elles sont figées depuis le 30/12/2026, avec l\'ajout des ventes et du fondamental : on ne les retouche pas après quelques pertes.</p><dl class="on-regles">{regles}</dl></section>')
     st = (histo or {}).get("stats")
     trades = (histo or {}).get("trades") or []
     if histo and histo.get("erreur"):
@@ -277,7 +278,7 @@ def bloc_suivi(histo, compte, methode=""):
         h.append(
             f'<section><h2>La stratégie sur les 12 derniers mois</h2><p class="pourquoi">Ce que la stratégie aurait fait depuis le '
             f'{histo["debut"]:%d/%m/%Y}, rejouée sur les bougies 1 heure du terminal avec exactement les règles de la décision en direct, '
-            f'écart d\'achat et frais de nuit compris. Les trades d\'après le 27/12/2026 sont les seuls que personne n\'avait vus '
+            f'écart d\'achat et frais de nuit compris. Les trades d\'après le 30/12/2026 sont les seuls que personne n\'avait vus '
             f'au moment d\'écrire les règles : ce sont eux qui diront si elle marche.</p>'
             f'<div class="on-kpis"><div><span class="k">Trades</span><b>{st["n"]}</b></div>'
             f'<div><span class="k">Réussite</span><b>{fr(st["reussite"], 0)} %</b></div>'
@@ -294,6 +295,7 @@ def bloc_suivi(histo, compte, methode=""):
         lig = "".join(
             f'<tr data-cle="{t["cle"]}" data-r="{"" if t["R"] is None or t["etat"] != "fini" else round(t["R"], 3)}">'
             f'<th scope="row">{t["t"].tz_convert("Europe/Paris"):%d/%m/%y %H:%M}</th>'
+            f'<td class="{"up" if t["sens"] > 0 else "down"}">{"Achat" if t["sens"] > 0 else "Vente"}</td>'
             f'<td class="num">{fr(t["entree"])}</td><td class="num">{fr(t["stop"])}</td><td class="num">{fr(t["objectif"])}</td>'
             f'<td>{esc(t["issue"])}</td>'
             f'<td class="num {"up" if (t["R"] or 0) > 0 else "down" if (t["R"] or 0) < 0 else ""}">'
@@ -308,7 +310,7 @@ def bloc_suivi(histo, compte, methode=""):
             f'<div><span class="k">Pris</span><b id="jr-pris">0</b><small id="jr-pris-r"></small></div>'
             f'<div><span class="k">Ignorés</span><b id="jr-ign">0</b><small id="jr-ign-r"></small></div>'
             f'<div><span class="k">Suivi de la stratégie</span><b id="jr-taux">—</b></div></div>'
-            f'<div class="tbl"><table class="on-tab on-journal"><thead><tr><th>Achat du</th>'
+            f'<div class="tbl"><table class="on-tab on-journal"><thead><tr><th>Date</th><th>Sens</th>'
             f'<th>Entrée</th><th>Stop</th><th>Objectif</th><th>Issue</th><th>Résultat</th><th>Toi</th></tr></thead><tbody>{lig}</tbody></table></div></section>')
     if methode:
         h.append(methode)
@@ -316,8 +318,8 @@ def bloc_suivi(histo, compte, methode=""):
 
 
 METHODE = [
-    ("Comment lire la décision", "Une seule réponse. ACHAT : la cassure vient d'avoir lieu (entrée au marché) ou la position est en cours. ATTENDRE : la "
-     "tendance est bonne, il manque la cassure, et son prix est écrit. RIEN : la tendance n'est pas bonne, avec tout ce qui doit changer. "
+    ("Comment lire la décision", "Une seule réponse. ACHAT ou VENTE : la cassure vient d'avoir lieu (entrée au marché) ou la position est en cours. ATTENDRE : le "
+     "fondamental et la technique sont d'accord, il manque la cassure, et son prix est écrit. RIEN : ils ne sont pas d'accord, avec tout ce qui doit changer. "
      "La taille est calculée sur ton compte (Réglages)."),
     ("Structure de marché", "Un sommet (ou creux) est confirmé quand les deux bougies de chaque côté sont plus basses (plus hautes). "
      "La tendance d'une unité de temps est le sens de la dernière clôture au-delà du dernier sommet ou creux confirmé."),
@@ -326,7 +328,7 @@ METHODE = [
      "au moins 3 fois. Une zone vit 5 jours et meurt si une bougie clôture au-delà. Ce sont des repères : entrer sur un FVG a perdu dans tous nos tests."),
     ("Les trois moteurs macro", "Taux réels, dollar et taux 2 ans bougent ensemble : ils comptent pour un seul signal. Sur 5 jours, "
      "chacun vote si son mouvement dépasse son seuil ; il faut deux votes du même côté pour que le bloc penche. C'est du contexte "
-     "pour comprendre : ajouté aux règles d'entrée, il n'a jamais amélioré les tests."),
+     "pour comprendre : la décision utilise un score plus large, sur 20 séances."),
     ("Pourquoi un backtest", "Une règle qui a l'air logique peut perdre de l'argent. Le backtest rejoue les règles sur plusieurs années, "
      "avec l'écart achat-vente et les frais de nuit, et les compare à des achats au hasard."),
     ("Les limites", "Les données gratuites ont du retard (Yahoo, environ 10 min) et le terminal se met à jour toutes les 15 min : "

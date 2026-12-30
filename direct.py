@@ -111,7 +111,7 @@ def contexte(a, dz, ajust, compte):
     t = dz.get("tech") or {}
     s = a.get("seance") or {}
     td = dz.get("tend") or {}
-    sens = 1 if dz.get("contexte_ok") else 0
+    sens = dz.get("sens", 0) if dz.get("contexte_ok") else 0
     o = dz.get("ordre")
     f = lambda x: None if x is None or not math.isfinite(float(x)) else round(float(x), 2)
     ctx = {
@@ -534,10 +534,9 @@ function calculer(){
   else aj('ok', 'Aucune annonce forte proche.');
   /* 2. sens de la stratégie */
   var mot = s > 0 ? 'achat' : 'vente';
-  if (s < 0) aj('non', 'Vente : la stratégie n’en prend jamais, elles ont perdu dans 3 régimes sur 4 depuis 2022.');
-  else if (D.sens > 0) aj('ok', 'Tendance bonne pour un achat : régime, moyenne 200 jours et pente 4 h.');
-  else aj('non', 'La tendance n’est pas bonne pour un achat (régime, moyenne 200 jours ou pente 4 h) : ' + mot + ' hors stratégie.');
-  if (D.fond === -s) aj('att', 'Contexte macro contre ' + (s > 0 ? 'un achat' : 'une vente') + ' (Fed, dollar, taux). À savoir, mais ce filtre n’a jamais amélioré les tests.');
+  if (D.sens === s) aj('ok', 'Fondamental et technique d’accord pour ' + (s > 0 ? 'un achat.' : 'une vente.'));
+  else if (D.sens === -s) aj('non', 'Contre la stratégie : elle ne cherche que des ' + (s > 0 ? 'ventes' : 'achats') + ' en ce moment.');
+  else aj('non', 'Fondamental et technique ne sont pas d’accord : ' + mot + ' hors stratégie.');
   /* 4. stop */
   if (D.atr15 && dist < 0.5 * D.atr15) aj('att', 'Stop très serré : ' + nb(dist, 1) + ' $, moins de la moitié d’une bougie 15 min moyenne (' + nb(D.atr15, 1) + ' $).');
   else if (D.atr_h1 && dist > 3 * D.atr_h1) aj('att', 'Stop très large : ' + nb(dist, 1) + ' $, plus de 3 bougies d’une heure moyennes.');

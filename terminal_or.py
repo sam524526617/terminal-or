@@ -3568,7 +3568,7 @@ def analyser(data):
             a["decision"] = decision.decider(
                 data, maintenant(), AJUST,
                 (variation(f.get("reel10"), 5, "pb"), variation(y.get("dxy"), 5, "pct"), variation(f.get("us2"), 5, "pb")),
-                COMPTE)
+                COMPTE, score=((a.get("recherche") or {}).get("valid") or {}).get("serie"))
             if a["decision"] and not a["decision"].get("erreur"):      # un seul régime partout : celui de la décision (séances terminées)
                 a["regime_or"] = regime.analyser(a["decision"]["jours"], AJUST) or a["regime_or"]
         except Exception as e:
@@ -5286,7 +5286,7 @@ def construire_brief(data, a):
     if dz and not dz.get("erreur"):
         if dz.get("ordre"):
             o_ = dz["ordre"]
-            L.append(f"DÉCISION : ACHAT ({dz['etat']}) entrée {nb(o_['entree'], 2)}, "
+            L.append(f"DÉCISION : {'ACHAT' if o_['sens'] > 0 else 'VENTE'} ({dz['etat']}) entrée {nb(o_['entree'], 2)}, "
                      f"stop {nb(o_['stop'], 2)}, objectif {nb(o_['objectif'], 2)}")
         else:
             L.append("DÉCISION : RIEN. " + " ".join(dz.get("debloque") or []))
@@ -5765,7 +5765,7 @@ def generer(demo=False, watch_min=None, site_dir=None):
 
 def alertes_a_envoyer(a, data, maintenant_):
     """Liste des alertes du moment : (clé unique, titre, message, priorité 1-5, étiquettes). Une clé n'est envoyée qu'une fois.
-    1. Achat à prendre · 2. Position de la stratégie terminée · 3. Annonce forte dans 35 min ou moins
+    1. Achat ou vente à prendre · 2. Position de la stratégie terminée · 3. Annonce forte dans 35 min ou moins
     4. Cassure proche : tendance bonne, le prix est à moins d'une demi-ATR 1 h du niveau."""
     out = []
     dz = a.get("decision") or {}
@@ -5773,13 +5773,15 @@ def alertes_a_envoyer(a, data, maintenant_):
         return out
     o_ = dz.get("ordre")
     if o_ and dz.get("etat") == "attente":
-        out.append((f"ordre|{o_['t_sig']:%Y%m%d%H}", f"ACHAT {nb(o_['entree'], 2)} · entrée au marché",
-                    f"Achat XAU/USD vers {nb(o_['entree'], 2)}, valable jusqu'à {o_['expire']:%H:%M}\n"
+        sens_ = "Achat" if o_["sens"] > 0 else "Vente"
+        out.append((f"ordre|{o_['t_sig']:%Y%m%d%H}", f"{sens_.upper()} {nb(o_['entree'], 2)} · entrée au marché",
+                    f"{sens_} XAU/USD vers {nb(o_['entree'], 2)}, valable jusqu'à {o_['expire']:%H:%M}\n"
                     f"Stop {nb(o_['stop'], 2)} · Objectif {nb(o_['objectif'], 2)}\nTaille {nb(o_['lots'], 2)} lot\n"
-                    f"Sur 2022-2026, 43 % de ces trades ont gagné : la perte est l'issue la plus fréquente.", 5, ["chart_with_upwards_trend"]))
+                    f"Sur 2022-2026, 45 % de ces trades ont gagné : la perte reste l'issue la plus fréquente.", 5,
+                    ["chart_with_upwards_trend" if o_["sens"] > 0 else "chart_with_downwards_trend"]))
     for t in dz.get("sorties") or []:
         out.append((f"sortie|{t['t']:%Y%m%d%H}", f"Position terminée : {nb(t['R'], 1, True)} R",
-                    f"Achat {nb(t['entree'], 2)} sorti ({t['issue']}). Aujourd'hui : {nb(dz.get('r_jour'), 1, True)} R.",
+                    f"{'Achat' if t['sens'] > 0 else 'Vente'} {nb(t['entree'], 2)} sorti ({t['issue']}). Aujourd'hui : {nb(dz.get('r_jour'), 1, True)} R.",
                     4, ["white_check_mark" if t["R"] > 0 else "x"]))
     for e in data.get("cal") or []:
         if e.get("impact") != "High":
@@ -5793,10 +5795,10 @@ def alertes_a_envoyer(a, data, maintenant_):
     out += alertes_volatilite(a, data, maintenant_)
     atr_ = (dz.get("tech") or {}).get("atr_h1")
     if (not o_ and dz.get("contexte_ok") and atr_ and (dz.get("marche") or {}).get("ouvert", True) and not dz.get("en_retard")
-            and 0 <= dz["niveau"] - dz["px"] <= 0.5 * atr_):
+            and 0 <= (dz["niveau"] - dz["px"]) * dz["sens"] <= 0.5 * atr_):
         out.append((f"prepa|{maintenant_:%Y-%m-%d}", f"Cassure proche : {nb(dz['niveau'], 2)}",
-                    f"Or {nb(dz['px'], 2)}. Tendance bonne. Attends la clôture 1 heure au-dessus de {nb(dz['niveau'], 2)} : "
-                    f"pas d'achat avant.", 3, ["eyes"]))
+                    f"Or {nb(dz['px'], 2)}. {'Achat' if dz['sens'] > 0 else 'Vente'} en vue. Attends la clôture 1 heure {'au-dessus de' if dz['sens'] > 0 else 'sous'} {nb(dz['niveau'], 2)} : "
+                    f"rien avant.", 3, ["eyes"]))
     ouvert_ = (dz.get("marche") or {}).get("ouvert", True)
     # Cassure de structure confirmée (clôture au-delà du dernier sommet ou creux) en 1 h, 4 h ou Daily
     try:

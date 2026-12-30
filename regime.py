@@ -271,7 +271,7 @@ REGLE = {  # (régime, sens) -> (niveau, explication) ; chiffres 2022-2026 : cas
     ("hausse", -1): ("eviter", "Vendre contre une tendance haussière a perdu depuis 2022 (−0,15 R par trade sur cassure, −0,11 à n'importe quelle heure)."),
     ("baisse", 1): ("prudence", "Acheter contre une tendance baissière : à peu près nul depuis 2022 (+0,11 sur cassure, +0,01 sinon). Si tu entres, risque divisé par deux."),
     ("baisse", -1): ("prudence", "Vendre une cassure à la baisse a gagné (+0,22 R par trade), mais vendre à un autre moment a perdu (−0,05). "
-                     "Seulement sur cassure, risque divisé par deux."),
+                     "Seulement sur cassure."),
     ("range", 1): ("prudence", "Pas de tendance : les achats sont à peu près nuls depuis 2022 (−0,09 sur cassure, −0,01 sinon). Si tu entres, risque divisé par deux."),
     ("range", -1): ("eviter", "Vendre en range a perdu depuis 2022 (−0,06 R par trade sur cassure, −0,08 à n'importe quelle heure)."),
     ("transition", 1): ("ok", "En transition, les achats ont gagné depuis 2022 (+0,18 R par trade sur cassure, +0,07 à n'importe quelle heure)."),
@@ -298,13 +298,16 @@ def garde_fou(R, compact=False, dz=None):
     for sens, verbe in ((1, "ACHETER"), (-1, "VENDRE")):
         niv, txt = REGLE[(reg, sens)]
         lib = NIV_LIB[niv]
-        if sens > 0 and dz and not dz.get("erreur") and niv == "ok" and not dz.get("contexte_ok"):
+        if sens > 0 and dz and not dz.get("erreur") and niv == "ok" and not (dz.get("contexte_ok") and dz.get("sens") > 0):
             niv, lib = "prudence", "PAS ENCORE · la tendance n'est pas complète"
-            txt = "Le régime est favorable aux achats, mais une autre condition manque (moyenne 200 jours ou pente 4 h). Voir la décision."
+            txt = "Le régime est favorable aux achats, mais une autre condition manque (moyenne 200 jours, pente 4 h ou fondamental). Voir la décision."
         elif sens > 0 and niv == "prudence":
             txt += " La stratégie du terminal n'achète pas dans ce régime."
         elif sens < 0 and niv == "prudence":
-            txt += " La stratégie du terminal ne vend jamais."
+            pret = dz and not dz.get("erreur") and dz.get("contexte_ok") and dz.get("sens") < 0
+            if pret:
+                niv, lib = "ok", "OUI, SUR CASSURE · les conditions sont réunies"
+            txt += " Voir la décision pour le niveau exact." if pret else " Le terminal vend sur cassure, si le fondamental et la pente 4 h sont aussi en baisse."
         feux += (f'<div class="gf-feu {NIV_CL[niv]}"><span>Si tu veux {verbe}</span><b>{esc(lib)}</b>'
                  f'<p>{esc(txt)}</p></div>')
     pill = (f'<span class="gf-pill">Régime de l\'or : <b>{esc(R["lib"])}</b> · depuis le {esc(R["depuis"])}</span>')

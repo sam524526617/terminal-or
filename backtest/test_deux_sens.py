@@ -39,14 +39,10 @@ def main():
     if len(fr_) < 4:
         raise SystemExit(f"Fondamental incomplet (FRED {len(fr_)} séries) : test arrêté plutôt que faussé.")
     compo = FD.composite_quotidien(y, fr_)
-    X = S.preparer(bid)
+    X = S.preparer(bid, compo)
     bid, ask = bid.loc[X.index], ask.loc[X.index]
     T = X.index
-    jour = S.seance(T)
-    # dernier score connu STRICTEMENT avant la séance en cours (les séries de la FRED sortent le lendemain : un jour de plus)
-    c = compo.sort_index()
-    pos = np.searchsorted(c.index.to_numpy(), (jour - pd.Timedelta(days=1)).to_numpy(), side="left") - 1
-    score = pd.Series(np.where(pos >= 0, c.to_numpy()[np.maximum(pos, 0)], np.nan), index=T)
+    c, score = compo.sort_index(), X["score"]
     ny = T.tz_convert(S.NY)
     bloque = ((ny.weekday < 5) & (ny.hour == 8)) | (np.array([x in FOMC for x in ny.date]) & np.isin(ny.hour, [13, 14]))
     ts = lambda v: pd.Timestamp(f"{v}-01-01", tz="UTC")
@@ -57,7 +53,7 @@ def main():
            & (X["close"] < bid["low"].rolling(S.N_CASSURE).min().shift(1)) & dep)
     vrai = pd.Series(True, index=T)
     F = {"**Fonda ET technique (ta règle)**": (score >= NET, score <= -NET), "Technique seule": (vrai, vrai),
-         "Technique, fonda pas contre": (score > -NET, score < NET), "Technique + signe du score": (score > 0, score < 0)}
+         "Technique, fonda pas contre": (score > -NET, score < NET), "Technique + signe du score (version du terminal)": (score > 0, score < 0)}
 
     def trades(fa, fv):
         A = S.net(S.simuler(X, bid, ask, signal=ach & fa, bloque=bloque))
@@ -89,6 +85,16 @@ def main():
                 r = s.loc[(s["t"] >= ts(u)) & (s["t"] < ts(v)), "R"]
                 cell.append(f"{f(r.sum() / mois(u, v))} ({len(r)})" if len(r) else "—")
             L.append(f"| {nom} | {lib} | " + " | ".join(cell) + " |")
+    # le code exact du terminal, par période
+    tr = S.rejouer(X, bid, ask, bloque, ts(2022))
+    tr = tr[tr["issue"] != "en cours"]
+    L += ["", "## Le code du terminal (strategie.rejouer)", "", "| Période | Trades | Gagnants | R par trade | Total | Profit factor | Creux max | Pertes d'affilée |", "|---|---|---|---|---|---|---|---|"]
+    for n_, u, v in P:
+        r = tr.loc[(tr["t"] >= ts(u)) & (tr["t"] < ts(v)), "R"].to_numpy()
+        per = -r[r < 0].sum()
+        L.append(f"| {n_} | {len(r)} | {(r > 0).mean() * 100:.0f} % | {f(r.mean())} | {f(r.sum(), 1)} R | {f(r[r > 0].sum() / per if per else np.nan, 2, False)} | {f(creux(r), 1, False)} R | {serie(r)} |")
+    pm = tr.groupby(tr["t"].dt.strftime("%Y-%m"))["R"].sum().reindex([str(p) for p in pd.period_range("2022-01", fin.strftime("%Y-%m"), freq="M")], fill_value=0)
+    L += ["", f"Mois positifs : {(pm > 0).sum()}, négatifs : {(pm < 0).sum()}, sans trade : {(pm == 0).sum()}. Pire mois {f(pm.min(), 1)} R, meilleur {f(pm.max(), 1)} R."]
     txt = "\n".join(L)
     Path(a.sortie).mkdir(exist_ok=True)
     (Path(a.sortie) / "test_deux_sens.md").write_text(txt, encoding="utf-8")

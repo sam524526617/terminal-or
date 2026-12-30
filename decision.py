@@ -5,10 +5,10 @@ MOTEUR DE DÉCISION EN DIRECT : ACHAT, VENTE ou RIEN, avec l'ordre prêt à pass
 
 Applique les règles de strategie.py (le même fichier que le test final, backtest/test_final.py) aux bougies 1 h du
 terminal. Une seule réponse en haut de la page :
-  - ACHAT : la cassure vient d'avoir lieu (entrée au marché) ou une position de la stratégie est en cours ;
+  - ACHAT ou VENTE : la cassure vient d'avoir lieu (entrée au marché) ou une position de la stratégie est en cours ;
   - ATTENDRE : les conditions sont réunies, il manque la cassure ;
   - RIEN : les conditions ne sont pas réunies, avec ce qui les débloquerait.
-La stratégie ne vend jamais : les ventes ont perdu dans 3 régimes sur 4 depuis 2022.
+Achat quand le fondamental et la technique sont en hausse, vente quand les deux sont en baisse.
 La structure par unité de temps et les zones (plan.py) restent affichées dans l'écran Technique, comme contexte.
 """
 
@@ -196,7 +196,7 @@ def rejouer(h1, X):
     ask = h1 + ECART_USD
     ny = h1.index.tz_convert(ST.NY)
     bloque = ((ny.weekday < 5) & (ny.hour == 8)) | (np.array([d in P.FOMC for d in ny.date]) & np.isin(ny.hour, [13, 14]))
-    return ST.net(ST.simuler(X, h1, ask, bloque=bloque))
+    return ST.rejouer(X, h1, ask, bloque)
 
 
 def bilan(tr, ajust, depuis):
@@ -208,7 +208,7 @@ def bilan(tr, ajust, depuis):
         fini = x.issue != "en cours"
         pris.append({"t": x.t, "t_sortie": x.t_sortie if fini else None, "entree": x.entree + ajust, "stop": x.stop + ajust,
                      "objectif": x.objectif + ajust, "R": float(x.R), "issue": x.issue, "etat": "fini" if fini else "en cours",
-                     "cle": x.t.strftime("%Y%m%d%H%M") + "S"})
+                     "cle": x.t.strftime("%Y%m%d%H%M") + ("S" if x.sens > 0 else "V"), "sens": int(x.sens)})
     R = np.array([x["R"] for x in pris if x["etat"] == "fini"])
     st = None
     if len(R):
@@ -224,9 +224,10 @@ def bilan(tr, ajust, depuis):
     return {"trades": pris[::-1], "stats": st, "debut": depuis}
 
 
-def decider(data, maintenant, ajust, fond_vals, compte, fond_hist=None):
+def decider(data, maintenant, ajust, fond_vals, compte, score=None):
     """data : données du terminal ; maintenant : datetime avec fuseau ; ajust : future -> prix affiché (spot) ;
-    fond_vals : (taux réel 10 ans en pb sur 5 j, dollar en % sur 5 j, taux 2 ans en pb sur 5 j)."""
+    fond_vals : (taux réel 10 ans en pb sur 5 j, dollar en % sur 5 j, taux 2 ans en pb sur 5 j) ;
+    score : score fondamental jour par jour (recherche.py), le même que dans le test."""
     intra = data.get("intraday")
     if not intra:
         return None
@@ -244,11 +245,10 @@ def decider(data, maintenant, ajust, fond_vals, compte, fond_hist=None):
     fond = P.bloc_fondamental(*fond_vals)
     tend = {k: int(ctx["tend"][k][i_der]) for k in ("W", "D", "H4", "H1")}
     cal = data.get("cal") or []
-    X = ST.preparer(h1)
+    X = ST.preparer(h1, score)
     x = X.iloc[-1]
     if not np.isfinite(x["s200"]) or not isinstance(x["regime"], str):
         return {"erreur": "pas assez d'historique 1 h pour la moyenne 200 jours"}
-    contexte_ok = bool(x["contexte"])
     tr = rejouer(h1, X)
     fin_h1 = h1.index[-1] + pd.Timedelta(hours=1)
     marche = etat_marche(maintenant)
@@ -261,33 +261,44 @@ def decider(data, maintenant, ajust, fond_vals, compte, fond_hist=None):
     proche = next((e for e in evts if abs((e["date"] - t_now_paris).total_seconds()) <= P.NEWS_MIN * 60), None)
     suivante = next((e for e in evts if e["date"] > t_now_paris), None)
 
-    # ---- position ou signal ----
-    # plafond de la PROCHAINE bougie : plus haut des 20 dernières heures terminées
-    niveau = float(h1["high"].tail(ST.N_CASSURE).max())
-    pos = tr.iloc[-1] if len(tr) and tr.iloc[-1]["issue"] == "en cours" else None
+    # ---- position, ou sens à surveiller ----
+    ouvertes = tr[tr["issue"] == "en cours"] if len(tr) else tr
+    pos = ouvertes.iloc[-1] if len(ouvertes) else None
+    sc = float(x["score"]) if np.isfinite(x["score"]) else None
+    etats = {1: (bool(x["ok_regime"]), bool(x["ok_200"]), bool(x["ok_h4"]), sc is not None and sc > 0),
+             -1: (x["regime"] == "baisse", bool(x["clot_veille"] < x["s200"]), bool(x["pente_h4"] < 0), sc is not None and sc < 0)}
+    if pos is not None:
+        sens = int(pos["sens"])
+    else:       # le sens qui réunit le plus de conditions ; à égalité, celui de la moyenne 200 jours
+        a_, v_ = sum(etats[1]), sum(etats[-1])
+        sens = 1 if a_ > v_ or (a_ == v_ and etats[1][1]) else -1
+    contexte_ok = all(etats[sens])
+    haut = sens > 0
+    # niveau à casser pour la PROCHAINE bougie : extrême des 20 dernières heures terminées
+    niveau = float(h1["high"].tail(ST.N_CASSURE).max() if haut else h1["low"].tail(ST.N_CASSURE).min())
     frais = pd.Timestamp(maintenant) - fin_h1 < pd.Timedelta(minutes=60)
-    signal = bool(pos is None and x["signal"] and frais and marche["ouvert"] and not en_retard and not proche)
+    signal = bool(pos is None and x["signal_a" if haut else "signal_v"] and frais and marche["ouvert"] and not en_retard and not proche)
 
-    # ---- les cinq conditions ----
+    # ---- les six conditions, dans le sens surveillé ----
     filtres, deb = [], []
-    nom_reg = RG.LIB[x["regime"]].lower()
-    if x["ok_regime"]:
-        filtres.append(("Régime", f"{nom_reg.capitalize()} : les achats y ont gagné depuis 2022", "ok"))
-    else:
-        filtres.append(("Régime", f"{nom_reg.capitalize()} : la stratégie n'achète pas", "ko"))
-        deb.append("Régime : il doit repasser en tendance haussière ou en transition.")
+    verbe, au_dela, extreme = ("achat", "au-dessus", "plus haut") if haut else ("vente", "sous", "plus bas")
+
+    def cond(nom, ok, texte, manque):
+        filtres.append((nom, texte, "ok" if ok else "ko"))
+        if not ok:
+            deb.append(f"{nom} : {manque}")
     s200, veille = sp(float(x["s200"])), sp(float(x["clot_veille"]))
     ec = (veille / s200 - 1) * 100
-    if x["ok_200"]:
-        filtres.append(("Tendance longue", f"Or {fr(ec, 1, True)} % au-dessus de sa moyenne 200 jours ({fr(s200, 0)})", "ok"))
-    else:
-        filtres.append(("Tendance longue", f"Or {fr(abs(ec), 1)} % sous sa moyenne 200 jours ({fr(s200, 0)})", "ko"))
-        deb.append(f"Tendance longue : clôture du jour au-dessus de {fr(s200, 0)}, la moyenne 200 jours ({fr(s200 - sp(px), 0, True)} $).")
-    if x["ok_h4"]:
-        filtres.append(("Pente 4 h", "La moyenne 50 en 4 h monte", "ok"))
-    else:
-        filtres.append(("Pente 4 h", "La moyenne 50 en 4 h ne monte pas", "ko"))
-        deb.append("Pente 4 h : la moyenne 50 en 4 h doit se remettre à monter.")
+    r_ok, t_ok, h_ok, f_ok = etats[sens]
+    cond("Régime", r_ok, RG.LIB[x["regime"]] + (f" : bon pour {'un achat' if haut else 'une vente'}" if r_ok else f" : pas de {verbe} dans ce régime" if not haut else " : pas d'achat dans ce régime"),
+         "il doit repasser en tendance haussière ou en transition." if haut else "il doit passer en tendance baissière.")
+    cond("Tendance longue", t_ok, f"Or {fr(abs(ec), 1)} % {'au-dessus de' if ec >= 0 else 'sous'} sa moyenne 200 jours ({fr(s200, 0)})",
+         f"clôture du jour {au_dela} {'de ' if haut else ''}{fr(s200, 0)}, la moyenne 200 jours ({fr(s200 - sp(px), 0, True)} $).")
+    cond("Pente 4 h", h_ok, f"La moyenne 50 en 4 h {'monte' if x['pente_h4'] > 0 else 'baisse'}",
+         f"la moyenne 50 en 4 h doit se remettre à {'monter' if haut else 'baisser'}.")
+    cond("Fondamental", f_ok, "Score indisponible : pas d'entrée" if sc is None else
+         f"{'Du côté haussier' if sc > 0 else 'Du côté baissier' if sc < 0 else 'Neutre'} ({fr(sc, 0, True)} sur une échelle de −100 à +100)",
+         f"le score doit passer {'au-dessus' if haut else 'en dessous'} de zéro" + (f" (aujourd'hui {fr(sc, 0, True)})." if sc is not None else "."))
     if proche:
         filtres.append(("Annonces", f"{proche['titre']} à {proche['date']:%H:%M} : pas d'entrée à ±{P.NEWS_MIN} min", "ko"))
         deb.append(f"Annonces : attendre {proche['date'] + timedelta(minutes=P.NEWS_MIN):%H:%M}, 30 min après {proche['titre']}.")
@@ -297,24 +308,25 @@ def decider(data, maintenant, ajust, fond_vals, compte, fond_hist=None):
     if pos is not None:
         filtres.append(("Cassure", f"Entrée le {pos['t'].tz_convert('Europe/Paris'):%d/%m à %H:%M}, position en cours", "ok"))
     elif signal:
-        filtres.append(("Cassure", f"Clôture 1 h au-dessus du plus haut de 20 h ({fr(sp(float(x['plafond'])))})", "ok"))
+        filtres.append(("Cassure", f"Clôture 1 h {au_dela} du {extreme} de 20 h ({fr(sp(float(x['plafond' if haut else 'plancher'])))})".replace("sous du", "sous le"), "ok"))
     elif contexte_ok:
-        filtres.append(("Cassure", f"Attendre une clôture 1 h au-dessus de {fr(sp(niveau))}", "wait"))
-        deb.append(f"Cassure : clôture 1 h au-dessus de {fr(sp(niveau))} ({fr(niveau - px, 0, True)} $), le plus haut des 20 dernières heures.")
+        cible_ = f"{au_dela} {'de ' if haut else ''}{fr(sp(niveau))}"
+        filtres.append(("Cassure", f"Attendre une clôture 1 h {cible_}", "wait"))
+        deb.append(f"Cassure : clôture 1 h {cible_} ({fr(niveau - px, 0, True)} $), le {extreme} des 20 dernières heures.")
     else:
-        filtres.append(("Cassure", "Vérifiée quand la tendance est bonne", "wait"))
+        filtres.append(("Cassure", "Vérifiée quand le reste est réuni", "wait"))
 
     jour = ST.seance(pd.DatetimeIndex([maintenant]))[0]
     auj = tr[ST.seance(pd.DatetimeIndex(tr["t"])) == jour] if len(tr) else tr
     sorties = tr[[t is not None and t is not pd.NaT and ST.seance(pd.DatetimeIndex([t]))[0] == jour for t in tr["t_sortie"]]] if len(tr) else tr
     out = {"maj": P.depuis_horloge(ctx["fins"][i_der]), "px": sp(px), "fond": fond, "tend": tend, "filtres": filtres, "ajust": ajust,
            "nb_jour": len(auj), "r_jour": float(sorties["R"].sum()) if len(sorties) else 0.0, "rsi": float(ctx["r15"][i_der]),
-           "erreur": None, "suivante": suivante, "contexte_ok": contexte_ok, "jours": ST.journalier(h1).iloc[:-1], "niveau": sp(niveau), "regime": x["regime"],
+           "erreur": None, "suivante": suivante, "sens": sens, "score": sc, "contexte_ok": contexte_ok, "jours": ST.journalier(h1).iloc[:-1], "niveau": sp(niveau), "regime": x["regime"],
            "s200": s200, "marche": marche, "retard_min": retard, "en_retard": en_retard, "contrat": intra.get("contrat"),
-           "sorties": [{"t": r_.t, "R": float(r_.R), "issue": r_.issue, "entree": sp(r_.entree), "stop": sp(r_.stop),
+           "sorties": [{"t": r_.t, "sens": int(r_.sens), "R": float(r_.R), "issue": r_.issue, "entree": sp(r_.entree), "stop": sp(r_.stop),
                         "objectif": sp(r_.objectif)} for r_ in sorties.itertuples()] if len(sorties) else []}
     try:
-        out["tech"] = technique(ctx, tf, px, sp, 1 if contexte_ok else 0)
+        out["tech"] = technique(ctx, tf, px, sp, sens if contexte_ok else 0)
     except Exception as e:
         out["tech"] = {"erreur": str(e)[:120]}
     out["histo"] = bilan(tr, ajust, pd.Timestamp(maintenant).tz_convert("UTC") - pd.Timedelta(days=365))
@@ -325,15 +337,15 @@ def decider(data, maintenant, ajust, fond_vals, compte, fond_hist=None):
         else:
             b = intra["barres"]          # même prix d'entrée que le test : l'ouverture de l'heure qui suit la cassure
             suite = b[(b.index.tz_localize("UTC") if b.index.tz is None else b.index) >= fin_h1]
-            entree = (float(suite["open"].iloc[0]) if len(suite) else px) + ECART_USD
+            entree = (float(suite["open"].iloc[0]) if len(suite) else px) + (ECART_USD if haut else 0.0)
             risque = ST.K_STOP * float(x["atr"])
-            stop, cible, t_sig = entree - risque, entree + ST.TP_R * risque, fin_h1
+            stop, cible, t_sig = entree - sens * risque, entree + sens * ST.TP_R * risque, fin_h1
             fin = (fin_h1 + pd.Timedelta(hours=1)).tz_convert("Europe/Paris")
-        lots = compte["capital"] * compte.get("risque_pct", P.RISQUE_PCT) / 100 / (max(risque, px + ECART_USD - stop) * compte.get("once_par_lot", 100))
-        out.update(verdict=1, etat="en cours" if pos is not None else "attente", debloque=[],
-                   ordre={"sens": 1, "entree": sp(entree), "stop": sp(stop), "objectif": sp(cible), "risque": risque,
+        lots = compte["capital"] * compte.get("risque_pct", P.RISQUE_PCT) / 100 / (max(risque, (px - stop) * sens + ECART_USD) * compte.get("once_par_lot", 100))
+        out.update(verdict=sens, etat="en cours" if pos is not None else "attente", debloque=[],
+                   ordre={"sens": sens, "entree": sp(entree), "stop": sp(stop), "objectif": sp(cible), "risque": risque,
                           "lots": int(lots * 100) / 100, "t_sig": t_sig.tz_convert("Europe/Paris"), "expire": fin,
-                          "r_latent": (px - entree) / risque if pos is not None else None})
+                          "r_latent": (px - entree) * sens / risque if pos is not None else None})
     else:
         out.update(verdict=0, etat=None, ordre=None, debloque=deb)
     return out

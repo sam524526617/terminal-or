@@ -20,7 +20,7 @@ from datetime import timedelta
 import plan as P
 
 MODELE_CLAUDE = "claude-opus-5-5"
-FORMAT = 4            # version du format de la note (une note d'un ancien format est régénérée)
+FORMAT = 5            # version du format de la note (une note d'un ancien format est régénérée)
 
 
 def esc(x):
@@ -63,13 +63,14 @@ def brief(a, data, ajust, now, niveaux=None, labo_statut=None, mouvements=None):
 
     if mouvements:
         L += ["", "== DERNIÈRES SÉANCES (variation, ce qui a bougé le même jour, annonces, technique, titres de presse) =="] + list(mouvements)
-    L += ["", "== DÉCISION DE LA STRATÉGIE (règles fixes : achat seulement, dans la tendance, sur cassure du plus haut de 20 h) =="]
+    L += ["", "== DÉCISION DE LA STRATÉGIE (règles fixes : achat si fondamental et technique sont en hausse, vente si les deux sont en baisse, entrée sur cassure de 20 h) =="]
     o = dz.get("ordre")
     if o:
-        L.append(f"Verdict : ACHAT, {'entrée maintenant au marché' if dz.get('etat') == 'attente' else 'position en cours'}. Entrée {fr(o['entree'], 2)}, "
+        L.append(f"Verdict : {'ACHAT' if o['sens'] > 0 else 'VENTE'}, {'entrée maintenant au marché' if dz.get('etat') == 'attente' else 'position en cours'}. Entrée {fr(o['entree'], 2)}, "
                  f"stop {fr(o['stop'], 2)}, objectif {fr(o['objectif'], 2)} (2 R).")
     else:
-        L.append("Verdict : " + ("ATTENDRE la cassure (tendance bonne)." if dz.get("contexte_ok") else "RIEN (aucun ordre)."))
+        L.append("Verdict : " + (f"ATTENDRE la cassure pour {'un achat' if dz['sens'] > 0 else 'une vente'}." if dz.get("contexte_ok") else "RIEN (aucun ordre)."))
+    L.append(f"Conditions ci-dessous : pour {'un achat' if dz.get('sens', 1) > 0 else 'une vente'}, le sens le plus proche d'être réuni.")
     for nom, txt, etat in dz.get("filtres") or []:
         L.append(f"  condition {nom} [{ {'ok': 'réunie', 'ko': 'NON RÉUNIE', 'wait': 'en attente'}[etat] }] : {txt}")
     for x in dz.get("debloque") or []:
@@ -152,12 +153,12 @@ def brief(a, data, ajust, now, niveaux=None, labo_statut=None, mouvements=None):
 # CONSIGNE ET FORMAT DE RÉPONSE
 # ---------------------------------------------------------------------------
 
-CONSIGNE = """Tu écris la note de séance d'un desk or (XAU/USD) pour un trader particulier qui débute, garde ses positions de quelques heures à deux séances et suit une stratégie écrite : achat seulement, quand le régime est haussier ou en transition, que l'or est au-dessus de sa moyenne 200 jours et que la moyenne 50 en 4 h monte ; entrée après une clôture 1 h au-dessus du plus haut de 20 h, stop 2 ATR, objectif 2 R.
+CONSIGNE = """Tu écris la note de séance d'un desk or (XAU/USD) pour un trader particulier qui débute, garde ses positions de quelques heures à deux séances et suit une stratégie écrite. Achat : régime haussier ou en transition, or au-dessus de sa moyenne 200 jours, moyenne 50 en 4 h qui monte, score fondamental positif, puis clôture 1 h au-dessus du plus haut de 20 h. Vente, en miroir : régime baissier, or sous sa moyenne 200 jours, moyenne 50 en 4 h qui baisse, score fondamental négatif, puis clôture 1 h sous le plus bas de 20 h. Stop 2 ATR, objectif 2 R.
 
 Tu reçois le relevé complet de son terminal. Il a ce relevé sous les yeux : ne le lui récite pas. Ta valeur est de relier les éléments entre eux et de dire ce qu'il ne voit pas seul : quel moteur domine vraiment, si la technique et le fondamental racontent la même histoire, ce qui ferait basculer la lecture.
 
 Ce qui compte pour lui :
-- Au test, cette stratégie a gagné sur 2022-2026, mais elle a perdu en 2022 et 2023, et elle dépend des périodes de hausse. Les ventes, l'entrée sur FVG et le filtre macro ont perdu ou n'ont rien apporté. Ne propose donc jamais une vente ni un achat hors des conditions de la stratégie, et ne pousse pas à prendre un trade.
+- Au test, cette stratégie a gagné sur 2022-2026, mais presque tout le gain vient de 2025-2026 ; les ventes reposent sur 45 trades seulement, donc elles sont moins prouvées que les achats. L'entrée sur FVG a perdu. Ne propose donc jamais un achat ni une vente hors des conditions de la stratégie, et ne pousse pas à prendre un trade.
 - Si le relevé dit MARCHÉ FERMÉ, l'absence de nouvelles bougies est normale : ne parle ni de retard ni de panne, prépare la reprise.
 - Il a tendance à vouloir trader souvent. Quand le contexte est mauvais (filtres bloqués, annonce proche, amplitude du jour déjà faite, marché fermé), dis-le sans détour.
 - N'utilise que des prix et des chiffres présents dans le relevé, recopiés tels quels. Si une information manque, dis qu'elle manque.
@@ -181,7 +182,7 @@ SCHEMA = {
         "scenario_principal": {"type": "string", "description": "Le scénario le plus probable, avec les niveaux du relevé qui le confirment."},
         "scenario_alternatif": {"type": "string", "description": "Ce qui se passe si le scénario principal échoue, et à quel niveau on le sait."},
         "achat": {"type": "string", "description": "Ce qui manque à la stratégie pour acheter, avec le niveau exact du relevé, ou pourquoi l'éviter."},
-        "vente": {"type": "string", "description": "Ce que risque un vendeur ici. Rappelle que la stratégie ne vend pas."},
+        "vente": {"type": "string", "description": "Ce qui manque à la stratégie pour vendre, avec le niveau exact du relevé, ou pourquoi l'éviter."},
         "niveaux": {"type": "array", "items": {"type": "string"}, "description": "3 à 5 niveaux du relevé, chacun avec son rôle (« 4 110,0 : clôture H1 au-dessus = H1 réaligné »)."},
         "annonces": {"type": "array", "items": {"type": "string"}, "description": "Pour chaque annonce forte à venir : l'heure, la fenêtre sans trade et la réaction probable de l'or selon le chiffre."},
         "risques": {"type": "array", "items": {"type": "string"}, "description": "2 à 3 choses qui invalideraient ta lecture."},
@@ -317,7 +318,7 @@ DEMO = json.dumps({
     "scenario_principal": "Consolidation sous le dernier sommet 1 h, puis reprise si une bougie d'une heure clôture au-dessus.",
     "scenario_alternatif": "Si le prix casse le dernier creux 1 h, le 4 h est menacé et la stratégie n'achète plus.",
     "achat": "Seulement après une clôture 1 h au-dessus du dernier sommet, puis un retour dans une zone d'achat intacte.",
-    "vente": "La stratégie ne vend pas : les ventes ont perdu depuis 2022.",
+    "vente": "Pas de vente tant que l'or reste au-dessus de sa moyenne 200 jours.",
     "niveaux": ["Dernier sommet 1 h : une clôture au-dessus réaligne le H1", "Plus bas du jour : sous ce niveau, la séance tourne à la baisse"],
     "annonces": ["Inflation PCE : pas d'entrée 30 minutes avant ni après"],
     "risques": ["Clôture 1 h sous le dernier creux", "Dollar qui repart nettement à la hausse"],
