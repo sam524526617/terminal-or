@@ -364,7 +364,7 @@ CSS = """
 .dc-etat{align-self:flex-start;font:700 10.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;padding:2px 8px;border:1px solid var(--line);color:var(--steel);background:#101217}
 .dc-v.up .dc-etat{color:var(--up);border-color:rgba(47,210,125,.45);background:rgba(47,210,125,.08)}
 .dc-v.down .dc-etat{color:var(--down);border-color:rgba(255,90,95,.45);background:rgba(255,90,95,.08)}
-.dc-jg{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;max-width:190px}
+.dc-jg{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px;max-width:190px}
 .dc-jg i{height:6px;background:#22262e} .dc-jg .j-ok{background:var(--up)} .dc-jg .j-ko{background:var(--down)} .dc-jg .j-wait{background:#3a3f4a}
 .dc-st em{font:600 11px var(--mono);font-style:normal;color:var(--mute)}
 .ws-tag{align-self:flex-start;font:700 9.5px var(--mono);letter-spacing:.08em;border:1px solid currentColor;padding:1px 5px} .ws-tag.warn{color:var(--amber)}

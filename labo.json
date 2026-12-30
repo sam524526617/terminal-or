@@ -1,5 +1,5 @@
 {
-  "maj": "2026-12-27",
+  "maj": "2026-12-30",
   "criteres": [
     "Positive sur 2019-2024 (période de choix)",
     "Positive sur 2025-2026 (période de vérification, jamais vue pendant le choix)",
@@ -9,28 +9,28 @@
   ],
   "strategies": [
     {
-      "nom": "Achat dans la tendance",
+      "nom": "Fondamental + technique, achats et ventes",
       "actif": "XAU/USD",
-      "regles": "Achat seulement. Régime haussier ou transition, or au-dessus de sa moyenne 200 jours, moyenne 50 en 4 h qui monte ; entrée après une clôture 1 h au-dessus du plus haut de 20 h ; stop 2 ATR, objectif 2 R, 48 bougies 1 h au plus.",
+      "regles": "Achat : tendance haussière ou transition, or au-dessus de sa moyenne 200 jours, moyenne 50 en 4 h qui monte, score fondamental positif, puis clôture 1 h au-dessus du plus haut de 20 h. Vente, en miroir : tendance baissière, sous la moyenne 200 jours, 4 h en baisse, score négatif, puis clôture 1 h sous le plus bas de 20 h. Stop 2 ATR, objectif 2 R, 48 bougies 1 h au plus.",
       "statut": "à l'étude",
       "en_direct": true,
       "periodes": {
         "2022-2024": {
-          "trades": 159,
+          "trades": 114,
           "reussite": 36,
           "r_moyen": 0.01,
-          "total": 1.8,
+          "total": 1.6,
           "pf": 1.02
         },
         "2025-2026": {
-          "trades": 119,
-          "reussite": 52,
-          "r_moyen": 0.48,
-          "total": 56.8,
-          "pf": 1.96
+          "trades": 115,
+          "reussite": 53,
+          "r_moyen": 0.51,
+          "total": 58.6,
+          "pf": 2.07
         }
       },
-      "note": "+0,99 R par mois en moyenne sur 2022-2026, mais presque tout le gain vient de 2025-2026 : sur 2022-2024, à peu près zéro. Années 2022 et 2023 perdantes, 11 pertes d'affilée, creux de 15 R. Pas validée : le profit factor de 2022-2024 (1,02) est sous le minimum, et les règles ont été choisies sur ces mêmes années. Seuls les trades d'après le 27/12/2026 diront si elle marche vraiment."
+      "note": "+1,02 R par mois en moyenne sur 2022-2026, creux de 11,4 R, 8 pertes d'affilée. Mais presque tout le gain vient de 2025-2026 : sur 2022-2024, à peu près zéro. Les ventes ont fait +0,17 R par mois sur 45 trades seulement : positives, mais pas prouvées. Pas validée : le profit factor de 2022-2024 (1,02) est sous le minimum, et les règles ont été choisies sur ces mêmes années. Seuls les trades d'après le 30/12/2026 diront si elle marche vraiment."
     },
     {
       "nom": "Ancien plan (FVG)",
